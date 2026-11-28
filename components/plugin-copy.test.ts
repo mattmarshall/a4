@@ -10,6 +10,7 @@ import {
   installDialog,
   modelFailed,
   modelsPanel,
+  NO_LENS_ON,
   penPanel,
   penResultNotice,
   penSuffix,
@@ -188,9 +189,15 @@ test("a pen's result says how many rows it fills, or how far over it still is", 
     penResultNotice("Brief (fit)", { fits: false, rowsUsed: 63, rowsAllowed: 60, overBy: 3, attempts: 3 }),
     "Created “Brief (fit)”, but it’s still over by 3 rows after 3 attempts.",
   );
+  // Hard wrap makes one attempt, and may be one row over.
+  assert.equal(
+    penResultNotice("Brief (hard wrap)", { fits: false, rowsUsed: 61, rowsAllowed: 60, overBy: 1, attempts: 1 }),
+    "Created “Brief (hard wrap)”, but it’s still over by 1 row after 1 attempt.",
+  );
 });
 
 test("a lens's failed score names the plugin, or Model when no lens is on", () => {
   assert.equal(modelFailed("Semantic repetition", "The network failed."), "Semantic repetition: The network failed.");
   assert.equal(modelFailed(undefined, "The network failed."), "Model: The network failed.");
+  assert.equal(modelFailed(undefined, NO_LENS_ON), "Model: No model lens is on.");
 });

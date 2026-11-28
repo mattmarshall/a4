@@ -1129,7 +1129,8 @@ node ~/src/a4/cli/a4.ts serve ~/notes/a4
     `.a4-library` and `.a4-serve-token` in the copy to make it a library of
     its own, and open the new link it prints.
   - **Another library behind the same link.** A4 asks which library is
-    served each time it lists the served library, and before each save. So
+    served every 2 seconds, before it lists the pages, and before each
+    change it makes (a save, a new page, a rename, the trash). So
     if a different folder is served at the same address with the same
     token (a copy that kept the token but not `.a4-library`, say), A4 shows
     its pages within 5 seconds, and says so. Edits that couldn't be saved

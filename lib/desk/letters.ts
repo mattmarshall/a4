@@ -237,8 +237,11 @@ export class SealRefusedError extends Error {
   }
 }
 
+/** What a person decided about a letter when sealing it. */
+export type SealVerdict = "accepted" | "returned";
+
 export interface SealOptions {
-  readonly verdict: "accepted" | "returned";
+  readonly verdict: SealVerdict;
   /** Required to return a letter; an optional note when accepting. */
   readonly reason?: string;
   readonly signer: string;

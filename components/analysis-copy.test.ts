@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { analyze } from "../lib/analysis/index.ts";
 import { PRESET_IDS, PRESETS } from "../lib/page/index.ts";
 import { ANALYSIS_TEXTS } from "../lib/analysis/testing/texts.ts";
-import { describeFinding, formatByteLimit, VERDICT_LABEL, VERDICT_SUMMARY } from "./analysis-copy.ts";
+import { describeFinding, formatByteLimit, plural, VERDICT_LABEL, VERDICT_SUMMARY } from "./analysis-copy.ts";
 
 /**
  * The copy every sample page and analysis test text produced when findings
@@ -34,4 +34,11 @@ test("size limits read in binary units", () => {
   assert.equal(formatByteLimit(1_048_576), "1 MiB");
   assert.equal(formatByteLimit(104_857_600), "100 MiB");
   assert.equal(formatByteLimit(512 * 1024), "512 KB");
+});
+
+test("a count and its noun: singular for one, grouped digits for thousands", () => {
+  assert.equal(plural(0, "page"), "0 pages");
+  assert.equal(plural(1, "page"), "1 page");
+  assert.equal(plural(3, "page"), "3 pages");
+  assert.equal(plural(1204, "character"), "1,204 characters");
 });

@@ -23,6 +23,7 @@ import {
   type WorkspaceSnapshot,
   type Result,
 } from "@/lib/workspace";
+import type { SealVerdict } from "@/lib/desk";
 import { acquireWorkspace, releaseWorkspace, type BrowserWorkspace } from "./browser-workspace";
 import { folderPicker, libraryActions } from "../library-copy";
 import { connectFailed, servedActions } from "../served-copy";
@@ -151,7 +152,7 @@ export function useWorkspaceApi(notify: Notify) {
         run(what, (w) => w.duplicatePage(target, slot)),
       trashPage: (name: PageName) => run(libraryActions.trashPage(name), (w) => w.trashPage(name)),
       restorePage: (id: TrashId) => run(libraryActions.restorePage, (w) => w.restorePage(id)),
-      purgePages: (ids: readonly TrashId[]) => run(libraryActions.purgePages, (w) => w.purgePages(ids)),
+      purgePages: (ids: readonly TrashId[]) => run(libraryActions.purgePages(ids.length), (w) => w.purgePages(ids)),
       ensureSlotB: () => run(libraryActions.openPageB, (w) => w.ensureSlotB()),
       closeSlotB: () => ws?.closeSlotB() ?? Promise.resolve(),
       swapSlots: () => run(libraryActions.swapPages, (w) => w.swapSlots()),
@@ -174,7 +175,7 @@ export function useWorkspaceApi(notify: Notify) {
       createFile: (input: string, text: string, slot: Slot) => inline((w) => w.createFile(input, text, slot)),
       saveToFolder: (name: PageName, input: string, slot: Slot) => inline((w) => w.saveToFolder(name, input, slot)),
       createLetter: (text: string, slot: Slot) => inline((w) => w.createLetter(text, slot)),
-      sealLetter: (slot: Slot, seal: { verdict: "accepted" | "returned"; reason: string; signer: string }) =>
+      sealLetter: (slot: Slot, seal: { verdict: SealVerdict; reason: string; signer: string }) =>
         inline((w) => w.sealLetter(slot, seal)),
       switchLibrary: (kind: LibrarySource) =>
         run(kind === "browser" ? servedActions.switchToBrowser : servedActions.switchToServed, (w) =>

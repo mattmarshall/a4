@@ -299,6 +299,92 @@ had recorded. `finish-ui-copy` took up both, so no item is left open:
   `runReported`, so a failed export says "Couldn’t export the pages: …"
   instead of "Export failed: …".
 
+### Paydown after the copy changes (2026-11-28)
+
+The three changes since the last round (`harden-served-identity`,
+`tidy-copies-and-dev-worker`, and `finish-ui-copy`) and the fix for two
+timing-dependent tests were each reviewed for what they added or kept. The
+reviewers found about 22 items. A load test also ran the whole suite 8
+times, half of them with a clock that ticks on every call, and each test
+file that coordinates tabs 24 times; it found no other test that depends on
+timing. This round fixed the bugs and the cheapest typing and duplication,
+and records the rest below.
+
+**Bugs fixed:**
+- **One answer from another library stopped the watching for good.** The
+  poller stopped before the workspace checked again. When the check found
+  the first library after all (a copy served only briefly), nothing
+  restarted it, so changes on disk, another library, and a refused token
+  went unnoticed. The poller now watches until the workspace shows another
+  library.
+- **Disposing the workspace during a switch left a page open and the poller
+  running.** Once disposed, it opens nothing and starts no poller.
+- **A failed empty trash said "Couldn’t delete the page permanently".** It
+  names the count now: "delete 3 pages permanently".
+- **A pen still over the page said "1 rows after 1 attempts".** Hard wrap
+  makes one attempt, so it said that every time. Counts now use one
+  `plural`, in `analysis-copy.ts`, and so do the startup notices that said
+  "1 page(s)".
+- **Copy text on a slot with no page said “null”.** It says "the page".
+- **The dev worker's Vite plugin read every ONNX runtime build.** Some have
+  no such call, so loading one in development would have stopped the dev
+  server. It reads only the build transformers.js imports.
+- **A store contract check that threw something other than an Error
+  reported "FAIL: undefined".**
+- **The README said A4 asks which library is served before every listing
+  and every save.** It asks every 2 seconds, before the poll lists the
+  pages, and before every change.
+
+**Types, rules, and tests:**
+- The `served-unreachable` notice is `{ kind, error }`. Its address and
+  reason were separate fields that could disagree with the error.
+- The seal verdict is one type, `SealVerdict` in `lib/desk`, instead of four
+  copies of the union.
+- "No model lens is on." moved into `plugin-copy.ts`, beside its "Model"
+  fallback.
+- A depcruise rule, `shared-copy-stays-plain`, keeps the copy the `a4`
+  command shares free of React and of other components. `finish-ui-copy`'s
+  design said depcruise did this, but no rule did.
+- `ConfirmedStore` has a unit test: each change asks which library is
+  served, and changes nothing for another library; reads don't ask.
+- Each served bug above has a test. The served test stand-in takes its
+  pages' times from a counter, not the system clock. And the
+  replaced-library test gives the copy's Brief its own text, so it can tell
+  the copy's page from the first library's.
+
+**Left for a later round:**
+- **A change can still land in another library.** The check and the change
+  are two requests, so a server restarted on a copy between them gets the
+  change. Reads aren't checked, so a listing between polls can show the
+  copy's pages. The full fix sends the expected library id with each change
+  for `a4 serve` to refuse, which changes the protocol.
+- **"Another library" has no reason, and its cause is written twice.**
+  `ConfirmedStore`'s error has no `reason`, and `served-copy.ts` states the
+  same cause in its own words. A `"replaced"` reason would keep one
+  sentence. The poller's `REFUSED` is an open set; a
+  `Record<UnavailableReason, …>` would make each new reason a decision.
+- **`#switchTo`'s options mix two modes,** a person's switch and a poll's,
+  and that a served library's store is a `ConfirmedStore` is only a
+  comment.
+- **Served copy and stores written twice:** `unavailableNotice` and
+  `connectFailed` switch over the same reasons, and `ConfirmedStore` and two
+  test stand-ins each forward twelve methods by hand.
+- **Error sentences shown without a lead-in.** `describeError`'s "It no
+  longer exists." and "It was canceled." are written to follow
+  "Couldn’t …:", but the Models panel's update check and a model's download
+  error show them alone.
+- **Three failure notices nothing sends** (`open-folder`,
+  `reconnect-folder`, and `start` in `notices.ts`) repeat sentences said
+  elsewhere, and the page storage banner in `SheetStage.tsx` writes its own.
+- **The seal dialog repeats the desk's refusals** ("Enter your name…",
+  "Say why…") in its own words.
+- **"Couldn’t <what>: <why>" is written in nine places,** and the store
+  contract runner calls `indexedDB` directly, so Node can't test it.
+- **Tests:** `LibraryPoller` has no unit test; the notice tests type error
+  sentences by hand instead of taking them from `RemotePageStore`; and
+  nothing runs the Workbench's export and import, so only their copy is
+  checked.
+
 The rest of this document is the review as written on 2026-11-23, with a
 status line added to each area.
 

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeScheduler, settle } from "../persist/autosave/testing/fake-scheduler.ts";
 import { browserFolderSource } from "../persist/folder/fs-browser.ts";
-import type { Clock } from "../platform/clock.ts";
 import { MemoryHandleStore } from "../platform/handle-store.ts";
 import { MemoryKeyValue } from "../platform/key-value.ts";
 import { ChannelHub, fakePlatform, FakeTabs } from "../platform/testing/fakes.ts";
@@ -34,8 +33,8 @@ const OTHER = libraryIdOf("OtherOtherOtherOther_2");
 /**
  * A memory store standing in for `a4 serve` over one library folder: it can
  * be stopped, or answer as another protocol version, and it counts listings
- * and page operations. Its pages' times come from `clock`, the system's by
- * default.
+ * and page operations. Its pages' times come from a counter, not the system
+ * clock, so which page is newest never depends on timing.
  */
 class ServedStandIn implements ServedStore {
   readonly kind = "served" as const;
@@ -45,13 +44,21 @@ class ServedStandIn implements ServedStore {
   down = false;
   /** Answer GetLibrary as a server that can't be used for this reason. */
   refusal: UnavailableReason | null = null;
+  /** GetLibrary answers these ids first, as another folder served briefly would. */
+  answers: LibraryId[] = [];
+  /** Each listing waits for this while it's set. */
+  gate: Promise<void> | null = null;
+  /** GetLibrary calls answered. */
+  asked = 0;
   listings = 0;
   /** Page operations: anything but GetLibrary. */
   operations = 0;
 
-  constructor(id = NOTES, clock?: Clock) {
+  constructor(id = NOTES) {
     this.id = id;
-    this.pages = new MemoryPageStore(clock ? { clock } : {});
+    // A clock that ticks once per write, so the last page written is the newest.
+    let tick = 0;
+    this.pages = new MemoryPageStore({ clock: { now: () => ++tick } });
   }
 
   #up(): void {
@@ -61,10 +68,12 @@ class ServedStandIn implements ServedStore {
   async library() {
     if (this.down) throw new StoreUnavailableError("a4 serve isn’t running at 127.0.0.1:4320.", "not-running");
     if (this.refusal) throw new StoreUnavailableError("a4 serve at 127.0.0.1:4320 can’t be used.", this.refusal);
-    return this.id;
+    this.asked++;
+    return this.answers.shift() ?? this.id;
   }
   async list() {
     this.#up();
+    if (this.gate) await this.gate;
     this.listings++;
     return this.pages.list();
   }
@@ -300,8 +309,9 @@ test("a served library that can't be reached leaves this browser's library in pl
   assert.equal(snapshot.slots.a.name, "Welcome");
   assert.equal(snapshot.slots.a.text, "Welcome, edited", "nothing was closed");
   const notice = notices.find((x) => x.kind === "served-unreachable");
-  assert.ok(notice && notice.kind === "served-unreachable" && notice.address === "127.0.0.1:4320");
-  assert.equal(notice.reason, "not-running");
+  assert.ok(notice?.kind === "served-unreachable");
+  assert.equal(notice.error.message, "a4 serve isn’t running at 127.0.0.1:4320.");
+  assert.equal(notice.error.reason, "not-running");
   // The connection is remembered, so switching works once the server runs.
   s.served.down = false;
   assert.ok((await workspace.switchLibrary("served")).ok);
@@ -481,7 +491,7 @@ test("a server of another version is refused with its reason, and gets no page o
     assert.equal(snapshot.slots.a.text, "Welcome, edited", "nothing was closed");
     const notice = notices.find((x) => x.kind === "served-unreachable");
     assert.ok(notice?.kind === "served-unreachable");
-    assert.equal(notice.reason, reason);
+    assert.equal(notice.error.reason, reason);
     assert.equal(s.served.operations, 0, `the ${reason} received no page operation`);
     await workspace.dispose();
   }
@@ -607,7 +617,7 @@ test("a refused link while another served library is shown shows this browser's 
   assert.deepEqual(snapshot.served, { address: "127.0.0.1:4321", shown: false });
   assert.ok(names(workspace).includes(n("Notes")));
   const notice = notices.at(-1);
-  assert.ok(notice?.kind === "served-unreachable" && notice.reason === "older-server");
+  assert.ok(notice?.kind === "served-unreachable" && notice.error.reason === "older-server");
   workspace.edit("a", "typed after the notice");
   await workspace.flushAll();
   const notes = (await s.served.pages.list()).map((p) => p.name);
@@ -671,13 +681,12 @@ test("a pass that can't learn which library is served lists nothing and reports 
 test("another library served behind the same connection is shown within 5 seconds; the first keeps its edit", async () => {
   const s = setup();
   await s.served.pages.create(n("Brief"), "notes v1");
-  // A copy of the folder that kept its token but not its `.a4-library`. A
-  // library shown afresh opens its newest page, so its clock ticks once per
-  // write, and Brief is written last.
-  let tick = 0;
-  const copy = new ServedStandIn(OTHER, { now: () => ++tick });
+  // A copy of the folder that kept its token but not its `.a4-library`, and
+  // whose Brief has its own text. A library shown afresh opens its newest
+  // page, and Brief is written last.
+  const copy = new ServedStandIn(OTHER);
   await copy.pages.create(n("Copied"), "only in the copy");
-  await copy.pages.create(n("Brief"), "notes v1");
+  await copy.pages.create(n("Brief"), "notes v1, in the copy");
   const { workspace, notices } = s.open();
   await workspace.start();
   await workspace.connectServed(SERVED);
@@ -691,9 +700,9 @@ test("another library served behind the same connection is shown within 5 second
   await settle();
   assert.equal(workspace.getSnapshot().served?.shown, true);
   assert.deepEqual(names(workspace), ["Brief", "Copied"]);
-  assert.equal(workspace.getSnapshot().slots.a.text, "notes v1");
+  assert.equal(workspace.getSnapshot().slots.a.text, "notes v1, in the copy", "the copy's Brief is shown");
   assert.ok(notices.some((x) => x.kind === "served-replaced" && x.address === "127.0.0.1:4320"));
-  assert.equal((await copy.pages.read(n("Brief"))).text, "notes v1", "the edit isn't saved into the copy");
+  assert.equal((await copy.pages.read(n("Brief"))).text, "notes v1, in the copy", "the edit isn't saved into the copy");
   assert.ok(
     s.keyValue.keys().some((k) => k.startsWith(`a4:served:${NOTES}:draft:`)),
     "kept by the first id",
@@ -707,9 +716,54 @@ test("another library served behind the same connection is shown within 5 second
   assert.deepEqual(names(workspace), ["Brief"]);
   assert.equal((await s.served.pages.read(n("Brief"))).text, "notes v2, unsaved");
   assert.equal(workspace.getSnapshot().slots.a.text, "notes v2, unsaved");
-  assert.equal((await copy.pages.read(n("Brief"))).text, "notes v1");
+  assert.equal((await copy.pages.read(n("Brief"))).text, "notes v1, in the copy");
   assert.ok(notices.some((x) => x.kind === "recovered-library"));
   await workspace.dispose();
+});
+
+test("another library answered once, then the one shown again: A4 keeps watching the one shown", async () => {
+  const s = setup();
+  await s.served.pages.create(n("Brief"), "v1");
+  const { workspace, notices } = s.open();
+  await workspace.start();
+  await workspace.connectServed(SERVED);
+  // One pass hears another folder's id; the switch that follows hears this one again.
+  s.served.answers = [OTHER];
+  await s.scheduler.advance(2000);
+  await settle();
+  assert.equal(workspace.getSnapshot().served?.shown, true);
+  assert.ok(!notices.some((x) => x.kind === "served-replaced"));
+  // Still watched: a page an agent adds shows within 5 seconds.
+  await s.served.pages.create(n("Agent notes"), "written by an agent");
+  await s.scheduler.advance(5000);
+  await settle();
+  assert.deepEqual(names(workspace), ["Agent notes", "Brief"]);
+  await workspace.dispose();
+});
+
+test("disposed while a switch lists the served library: no page opens, and nothing polls", async () => {
+  const s = setup();
+  await s.served.pages.create(n("Brief"), "v1");
+  const { workspace } = s.open();
+  await workspace.start();
+  await workspace.connectServed(SERVED);
+  await workspace.switchLibrary("browser");
+  let release = () => {};
+  s.served.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const switching = workspace.switchLibrary("served");
+  await settle();
+  await workspace.dispose();
+  release();
+  s.served.gate = null;
+  await switching;
+  await settle();
+  assert.equal(workspace.getSnapshot().slots.a.ref, null, "no page opened after dispose");
+  const asked = s.served.asked;
+  await s.scheduler.advance(10_000);
+  await settle();
+  assert.equal(s.served.asked, asked, "no GetLibrary after dispose");
 });
 
 test("a server that refuses this browser while shown: this browser's library within 5 seconds, and no page operation", async () => {
@@ -730,7 +784,7 @@ test("a server that refuses this browser while shown: this browser's library wit
     assert.equal(snapshot.storage?.kind, "memory", reason);
     assert.equal(snapshot.slots.a.name, "Welcome");
     const notice = notices.find((x) => x.kind === "served-unreachable");
-    assert.ok(notice?.kind === "served-unreachable" && notice.reason === reason, reason);
+    assert.ok(notice?.kind === "served-unreachable" && notice.error.reason === reason, reason);
     await s.scheduler.advance(10_000);
     assert.equal(s.served.operations, before, `${reason}: no page operation after the refusal`);
     assert.equal((await s.served.pages.read(n("Brief"))).text, "served brief");

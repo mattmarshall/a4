@@ -147,6 +147,17 @@ module.exports = {
       to: { path: "^components/", pathNot: "^components/(analysis|desk|plugin|share)-copy\\.ts$" },
     },
     {
+      name: "shared-copy-stays-plain",
+      severity: "error",
+      comment:
+        "The copy the a4 command shares loads under Node: no React, and nothing from components/ but the other shared copy.",
+      from: { path: "^components/(analysis|desk|plugin|share)-copy\\.ts$" },
+      to: {
+        path: ["^components/", "node_modules/react(-dom)?/"],
+        pathNot: "^components/(analysis|desk|plugin|share)-copy\\.ts$",
+      },
+    },
+    {
       name: "cli-through-index",
       severity: "error",
       comment:

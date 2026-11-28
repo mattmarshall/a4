@@ -9,8 +9,10 @@
  * - **Not reached, or an answer A4 can't read:** the pass is skipped, since
  *   the server may be restarting. The next pass asks again.
  *
- * Either report stops the poller: it watched a library that's no longer
- * there. Otherwise it lists the pages and compares each one's size and
+ * The poller keeps watching after either report, until the workspace shows
+ * another library and stops it. So when the workspace finds the same library
+ * again (another folder was served only briefly), watching carries on.
+ * Otherwise it lists the pages and compares each one's size and
  * modification time with the last listing. Pages added, removed, or changed
  * (an agent writing `<folder>/pages/Brief.md`, say) are reported, and the
  * workspace handles them as it does another tab's saves. A listing that
@@ -93,12 +95,12 @@ export class LibraryPoller {
       library = await this.#store.library();
     } catch (error) {
       if (this.#loop.stopped || !isStoreError(error, "unavailable")) return;
-      if (error.reason && REFUSED.has(error.reason)) await this.#end({ kind: "refused", error });
+      if (error.reason && REFUSED.has(error.reason)) await this.#onReport({ kind: "refused", error });
       return;
     }
     if (this.#loop.stopped) return;
     if (library !== this.#library) {
-      await this.#end({ kind: "replaced" });
+      await this.#onReport({ kind: "replaced" });
       return;
     }
 
@@ -120,11 +122,5 @@ export class LibraryPoller {
     const listChanged = next.size !== last.size || [...last.keys()].some((name) => !next.has(name));
     this.#last = next;
     if (changed.length > 0 || listChanged) await this.#onReport({ kind: "changed", changed, listChanged });
-  }
-
-  /** Stop, then report why: the library watched is no longer the one served. */
-  async #end(report: PollerReport): Promise<void> {
-    this.#loop.stop();
-    await this.#onReport(report);
   }
 }

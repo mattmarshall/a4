@@ -9,11 +9,9 @@
 
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { useEffect, useRef, useState } from "react";
-import { type Letter, LetterState, LetterVerdict } from "@/lib/desk";
+import { type Letter, LetterState, LetterVerdict, type SealVerdict } from "@/lib/desk";
 import { BROKEN_SEAL_REASON } from "./desk-copy";
 import styles from "./SealDialog.module.css";
-
-export type SealVerdict = "accepted" | "returned";
 
 export interface SealDialogProps {
   open: boolean;

@@ -23,7 +23,7 @@ import { realScheduler } from "@/lib/persist";
 import { type A4Plane, type LensAttr, modelLens } from "@/lib/render";
 import { describeError, type Notify, type Slot } from "@/lib/workspace";
 import type { SemanticSummary } from "../ModelsPanel";
-import { modelFailed } from "../plugin-copy";
+import { modelFailed, NO_LENS_ON } from "../plugin-copy";
 import type { ModelsState } from "../useModels";
 import { type LensSource, legendOf, planeKey, rescoresWhileTyping } from "./model-lens";
 
@@ -103,7 +103,7 @@ export function useModelLens({ models, notify, sources, texts, specs, compare, t
         delayMs: RESCORE_MS,
         score: (_slot, text, key) => {
           const source = latest.current.active;
-          if (!source) return Promise.reject(new Error("No model lens is on."));
+          if (!source) return Promise.reject(new Error(NO_LENS_ON));
           return latest.current.score(source.pluginId, text, specOfKey(key));
         },
         onResult: (slot, result, _text, key) => setScored((s) => ({ ...s, [slot]: { ...result, spec: key } })),

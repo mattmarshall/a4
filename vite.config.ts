@@ -91,9 +91,12 @@ function browserOnlyPlugins(): Plugin {
  * Wrapping the variable in a template literal makes it read as a string URL
  * with no extension, which the dev server leaves as it is. The URL is
  * absolute, so the helper never changed it anyway. Fails if the runtime
- * changes that call, so the client can't silently come back. If the dev
- * server starts pre-bundling the runtime into node_modules/.vite/deps, widen
- * the id filter to match. Builds don't use it.
+ * changes that call, so the client can't silently come back. It reads only
+ * that one file, the build transformers.js imports: some of the runtime's
+ * other builds have no such call, so a wider filter would stop the dev
+ * server for nothing. If transformers.js imports another build, or the dev
+ * server starts pre-bundling the runtime into node_modules/.vite/deps,
+ * change the id filter to match. Builds don't use it.
  */
 function devWorkerSafeOrtImport(): Plugin {
   const call =
@@ -103,7 +106,7 @@ function devWorkerSafeOrtImport(): Plugin {
     apply: "serve",
     enforce: "pre",
     transform(code, id) {
-      if (!/onnxruntime-web[\\/]dist[\\/]ort\.[^\\/]*\.mjs$/.test(id.split("?")[0] ?? "")) return null;
+      if (!/onnxruntime-web[\\/]dist[\\/]ort\.webgpu\.bundle\.min\.mjs$/.test(id.split("?")[0] ?? "")) return null;
       const found = [...code.matchAll(call)].length;
       if (found !== 1) {
         this.error(

@@ -13,7 +13,8 @@ test("each page and folder command names what it was doing", () => {
   assert.equal(libraryActions.copyAToB, "copy page A into B");
   assert.equal(libraryActions.trashPage("Brief"), "move “Brief” to the trash");
   assert.equal(libraryActions.restorePage, "restore the page");
-  assert.equal(libraryActions.purgePages, "delete the page permanently");
+  assert.equal(libraryActions.purgePages(1), "delete the page permanently");
+  assert.equal(libraryActions.purgePages(3), "delete 3 pages permanently");
   assert.equal(libraryActions.openPageB, "open page B");
   assert.equal(libraryActions.swapPages, "swap the pages");
   assert.equal(libraryActions.reconnectFolder, "reconnect the folder");
@@ -51,6 +52,8 @@ test("what a page or library command did, and saving", () => {
     "Copied “notes/plan.md” into the library as “plan”.",
   );
   assert.equal(libraryNotices.copiedText("Brief", 1204), "Copied “Brief” (1,204 characters)");
+  assert.equal(libraryNotices.copiedText("Brief", 1), "Copied “Brief” (1 character)");
+  assert.equal(libraryNotices.copiedText(null, 0), "Copied the page (0 characters)");
   assert.equal(libraryNotices.exported(1, "a4-pages-2026-11-28.zip"), "Exported 1 page to a4-pages-2026-11-28.zip");
   assert.equal(libraryNotices.exported(3, "a4-pages-2026-11-28.zip"), "Exported 3 pages to a4-pages-2026-11-28.zip");
   assert.equal(

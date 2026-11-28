@@ -58,15 +58,7 @@ test("notices read as the sentences A4 showed before", () => {
 
 test("the served library's unreachable notice starts with the error's sentence, then says what to do", () => {
   const notice = (reason: UnavailableReason | null, message: string, pageOrigin = APP) =>
-    describe(
-      {
-        kind: "served-unreachable",
-        address: "127.0.0.1:4320",
-        reason,
-        error: new StoreUnavailableError(message, reason),
-      },
-      pageOrigin,
-    );
+    describe({ kind: "served-unreachable", error: new StoreUnavailableError(message, reason) }, pageOrigin);
   // The sentence A4 showed before reasons existed.
   assert.deepEqual(notice("not-running", "a4 serve isn’t running at 127.0.0.1:4320."), {
     message:
@@ -98,8 +90,6 @@ test("from a page a4 serve may not allow, the unreachable notice names --origin 
     describe(
       {
         kind: "served-unreachable",
-        address: "127.0.0.1:4320",
-        reason: "not-running",
         error: new StoreUnavailableError("a4 serve isn’t running at 127.0.0.1:4320.", "not-running"),
       },
       pageOrigin,
@@ -117,4 +107,10 @@ test("another library behind the same connection is shown, with a notice", () =>
       "a4 serve at 127.0.0.1:4320 now serves another library, so its pages are shown. Edits to the other one stay with it, for when it’s served again.",
     tone: "warn",
   });
+});
+
+test("pages moved in at startup are counted in words", () => {
+  assert.equal(describe({ kind: "migrated", count: 1 }).message, "Imported 1 page from the previous version.");
+  assert.equal(describe({ kind: "migrated", count: 3 }).message, "Imported 3 pages from the previous version.");
+  assert.equal(describe({ kind: "moved-from-fallback", count: 1 }).message, "Moved 1 page into the file system store.");
 });

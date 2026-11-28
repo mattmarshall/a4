@@ -10,7 +10,7 @@
  * Relative imports, so Node's test runner can load this file.
  */
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+import { plural } from "./analysis-copy.ts";
 
 /** What a failed page or folder command was doing, for its notice: "Couldn’t <action>: <why>". */
 export const libraryActions = {
@@ -23,7 +23,8 @@ export const libraryActions = {
   copyAToB: "copy page A into B",
   trashPage: (name: string) => `move “${name}” to the trash`,
   restorePage: "restore the page",
-  purgePages: "delete the page permanently",
+  purgePages: (count: number) =>
+    count === 1 ? "delete the page permanently" : `delete ${plural(count, "page")} permanently`,
   openPageB: "open page B",
   swapPages: "swap the pages",
   reconnectFolder: "reconnect the folder",
@@ -38,9 +39,9 @@ export const libraryNotices = {
   saveFailed: "Saving failed. A4 keeps your edits and will keep trying.",
   created: (name: string) => `Created “${name}”.`,
   copiedIntoLibrary: (path: string, name: string) => `Copied “${path}” into the library as “${name}”.`,
-  /** The page's text, copied to the clipboard. */
+  /** The page's text, copied to the clipboard; a slot with no page has no label. */
   copiedText: (label: string | null, characters: number) =>
-    `Copied “${label}” (${characters.toLocaleString("en-US")} characters)`,
+    `Copied ${label === null ? "the page" : `“${label}”`} (${plural(characters, "character")})`,
   exported: (count: number, fileName: string) => `Exported ${plural(count, "page")} to ${fileName}`,
   /** Refused before it's read, so the reason isn't an error's. */
   importTooLarge: (name: string, limit: string) => `Couldn’t import “${name}”: files over ${limit} aren’t supported.`,

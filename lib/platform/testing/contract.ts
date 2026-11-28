@@ -32,7 +32,7 @@ export async function runEach<S extends { close(): void }>(
       }
       out[name] = "pass";
     } catch (error) {
-      out[name] = `FAIL: ${(error as Error).message}`;
+      out[name] = `FAIL: ${error instanceof Error ? error.message : String(error)}`;
     } finally {
       indexedDB.deleteDatabase(dbName);
     }

@@ -19,6 +19,7 @@ import {
   type TransformResult,
   type UpdateChanges,
 } from "../lib/models/index.ts";
+import { plural } from "./analysis-copy.ts";
 
 /** "38.0 MB" (decimal megabytes, as download sizes are usually given), or "12 KB" under a megabyte. */
 export function formatBytes(bytes: number): string {
@@ -81,8 +82,11 @@ export function penResultNotice(
 ): string {
   return result.fits
     ? `Created “${name}”: it fits in ${result.rowsUsed} of ${result.rowsAllowed} rows.`
-    : `Created “${name}”, but it’s still over by ${result.overBy} rows after ${result.attempts} attempts.`;
+    : `Created “${name}”, but it’s still over by ${plural(result.overBy, "row")} after ${plural(result.attempts, "attempt")}.`;
 }
+
+/** Why a lens's score can't run: the lens was turned off before it started. */
+export const NO_LENS_ON = "No model lens is on.";
 
 /** A lens's score that failed: the plugin's name, or "Model" when no lens is on, then why. */
 export function modelFailed(name: string | undefined, why: string): string {

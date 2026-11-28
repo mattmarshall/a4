@@ -243,10 +243,6 @@ export class Workspace<H> {
     if (recovered.length) this.#notify({ kind: "recovered-library", recoveries: recovered });
   }
 
-  #unreachable(connection: ServedConnection, error: StoreUnavailableError): WorkspaceNotice {
-    return { kind: "served-unreachable", address: connection.address, reason: error.reason, error };
-  }
-
   #slotOf(ref: PageRef): Slot | undefined {
     return SLOTS.find((s) => sameRef(this.#slots[s].open?.ref ?? null, ref));
   }
@@ -292,7 +288,8 @@ export class Workspace<H> {
         return this.#showLibrary(reached, live);
       });
       if (result.ok) shown = result.value;
-      else if (isStoreError(result.error, "unavailable")) unreachable = this.#unreachable(served, result.error);
+      else if (isStoreError(result.error, "unavailable"))
+        unreachable = { kind: "served-unreachable", error: result.error };
       else throw result.error;
     }
     shown ??= await this.#showLibrary({ target: BROWSER, store }, live, { starting: true });
@@ -426,8 +423,10 @@ export class Workspace<H> {
       persistent: target.kind === "browser" ? this.#persistent : null,
     };
     const list = await library.refresh();
+    // Disposed while listing or reopening: open nothing, and don't watch.
+    if (this.#disposed) return { recoveries, migrated };
     await this.#reopenRemembered(list, target);
-    if (reachedServed(reached)) {
+    if (reachedServed(reached) && !this.#disposed) {
       const served = reached.target;
       this.#poller = new LibraryPoller({
         store: reached.store,
@@ -495,7 +494,7 @@ export class Workspace<H> {
         );
         return;
       case "refused":
-        await this.#switchTo(BROWSER, { from: target, notice: this.#unreachable(target.connection, report.error) });
+        await this.#switchTo(BROWSER, { from: target, notice: { kind: "served-unreachable", error: report.error } });
         return;
       default:
         assertNever(report);
@@ -646,6 +645,8 @@ export class Workspace<H> {
     ref: PageRef | null,
     options: { remember?: boolean; ticket?: Ticket<Slot> } = {},
   ): Promise<void> {
+    // dispose() supersedes the opens already pending; this refuses later ones.
+    if (this.#disposed) return;
     const library = this.#need();
     const ticket = options.ticket ?? this.#requests.begin(slot);
     const keep = options.remember ?? true;
@@ -946,7 +947,7 @@ export class Workspace<H> {
       if (options.from ? this.#target !== options.from : isShown(this.#target, choice)) return null;
       const platform = this.#platform;
       const unusable = (error: StoreUnavailableError) => {
-        if (choice.kind === "served" && !options.quiet) this.#notify(this.#unreachable(choice.connection, error));
+        if (choice.kind === "served" && !options.quiet) this.#notify({ kind: "served-unreachable", error });
         return error;
       };
       // Reach the library before closing anything, so a failure changes nothing.

@@ -53,6 +53,11 @@ export const ENGLISH: CopyFormat = {
   count: (n) => n.toLocaleString("en-US"),
 };
 
+/** A count and its noun: "1 page", "3 pages", "1,204 characters". */
+export function plural(n: number, word: string): string {
+  return `${ENGLISH.count(n)} ${word}${n === 1 ? "" : "s"}`;
+}
+
 const KIB = 1024;
 const MIB = 1024 * KIB;
 

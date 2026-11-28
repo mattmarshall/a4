@@ -10,7 +10,14 @@ import type { FolderState } from "../persist/folder/access.ts";
 import type { FolderFile } from "../persist/folder/scan.ts";
 import type { Letter, StackReport } from "../desk/index.ts";
 import type { FilePath, FileRef, LibraryRef } from "../persist/store/refs.ts";
-import type { PageName, PageSummary, StoreKind, TrashEntry, UnavailableReason } from "../persist/store/types.ts";
+import type {
+  PageName,
+  PageSummary,
+  StoreKind,
+  StoreUnavailableError,
+  TrashEntry,
+  UnavailableReason,
+} from "../persist/store/types.ts";
 import type { Slot } from "./pending.ts";
 
 export type { Slot } from "./pending.ts";
@@ -104,16 +111,11 @@ export type WorkspaceNotice =
   | { readonly kind: "saved-to-folder"; readonly name: PageName; readonly path: string }
   | { readonly kind: "still-no-access"; readonly folder: string }
   /**
-   * The served library can't be used, so this browser's library is shown:
-   * why (not running, the token refused, another protocol version, an answer
-   * A4 can't read), and the error.
+   * The served library can't be used, so this browser's library is shown.
+   * The error says why, as a sentence and as its `reason` (not running, the
+   * token refused, another protocol version, an answer A4 can't read).
    */
-  | {
-      readonly kind: "served-unreachable";
-      readonly address: string;
-      readonly reason: UnavailableReason | null;
-      readonly error: unknown;
-    }
+  | { readonly kind: "served-unreachable"; readonly error: StoreUnavailableError }
   /**
    * `a4 serve` at `address` serves another library now (a different folder
    * behind the same connection), so its pages are shown. The other library's

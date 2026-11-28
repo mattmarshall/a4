@@ -34,6 +34,7 @@ export {
   sealLetter,
   type SealOptions,
   SealRefusedError,
+  type SealVerdict,
 } from "./letters.ts";
 export { DESK_PAGE, deskPage, judge, judgeFile, outcomeOf } from "./judge.ts";
 export {

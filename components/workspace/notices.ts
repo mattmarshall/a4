@@ -8,6 +8,7 @@
 import { assertNever } from "../../lib/page/index.ts";
 import type { Recovery } from "../../lib/persist/index.ts";
 import { describeError, type WorkspaceNotice } from "../../lib/workspace/index.ts";
+import { plural } from "../analysis-copy.ts";
 import { servedReplaced, unavailableNotice } from "../served-copy.ts";
 
 type Tone = "info" | "warn";
@@ -55,9 +56,9 @@ export function describeNotice(notice: WorkspaceNotice, pageOrigin: string): Not
         tone: "warn",
       };
     case "migrated":
-      return { message: `Imported ${notice.count} page(s) from the previous version.`, tone: "info" };
+      return { message: `Imported ${plural(notice.count, "page")} from the previous version.`, tone: "info" };
     case "moved-from-fallback":
-      return { message: `Moved ${notice.count} page(s) into the file system store.`, tone: "info" };
+      return { message: `Moved ${plural(notice.count, "page")} into the file system store.`, tone: "info" };
     case "not-durable":
       return { message: "This browser can’t store pages. Work will be lost on reload.", tone: "warn" };
     case "conflict":
@@ -91,7 +92,7 @@ export function describeNotice(notice: WorkspaceNotice, pageOrigin: string): Not
       return { message: `A4 still doesn’t have access to “${notice.folder}”.`, tone: "warn" };
     case "served-unreachable":
       return {
-        message: unavailableNotice(notice.reason, describeError(notice.error), pageOrigin),
+        message: unavailableNotice(notice.error.reason, notice.error.message, pageOrigin),
         tone: "warn",
       };
     case "served-replaced":

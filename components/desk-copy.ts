@@ -7,7 +7,16 @@
  * command can load it under Node without the app's path aliases.
  */
 
-import { BrokenSeal, LabelProblem, LetterState, LintOutcome, type StackReport, Unreadable } from "../lib/desk/index.ts";
+import {
+  BrokenSeal,
+  LabelProblem,
+  LetterState,
+  LintOutcome,
+  type SealVerdict,
+  type StackReport,
+  Unreadable,
+} from "../lib/desk/index.ts";
+import { plural } from "./analysis-copy.ts";
 
 /** A lint or stack outcome, as one word. */
 export const OUTCOME_WORD: Readonly<Record<LintOutcome, string>> = {
@@ -40,8 +49,6 @@ export const BROKEN_SEAL_REASON: Readonly<Record<BrokenSeal, string>> = {
   [BrokenSeal.UNREADABLE_POSTMARK]: "has a postmark that can’t be read",
   [BrokenSeal.UNREADABLE_LETTER]: "can’t be read",
 };
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** A page's file name within its stack. */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -83,6 +90,6 @@ export function stackProblems(stack: StackReport): string[] {
 }
 
 /** After a seal, in the app: the verdict, and the letter by its label. */
-export function sealedNotice(verdict: "accepted" | "returned", label: string | null): string {
+export function sealedNotice(verdict: SealVerdict, label: string | null): string {
   return `Sealed: ${verdict} “${label ?? "the letter"}”.`;
 }

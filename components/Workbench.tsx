@@ -19,7 +19,7 @@ import {
   SEMANTIC_REPETITION,
 } from "@/lib/models";
 import { SAMPLE_PAIRS, TEMPLATES } from "@/lib/content";
-import { isLetterPath, LetterState } from "@/lib/desk";
+import { isLetterPath, LetterState, type SealVerdict } from "@/lib/desk";
 import {
   SETTINGS,
   DEFAULT_SERVE_PORT,
@@ -47,7 +47,7 @@ import { PenJobChip, PenPanel } from "./PenPanel";
 import { penResultNotice, penSuffix, publisherNote } from "./plugin-copy";
 import { badConnection } from "./served-copy";
 import { CLIPBOARD_BLOCKED, copiedNotice, savedSharedCopies } from "./share-copy";
-import { SealDialog, SealedChip, type SealVerdict } from "./SealDialog";
+import { SealDialog, SealedChip } from "./SealDialog";
 import { useModels } from "./useModels";
 import { useSetting } from "./useSetting";
 import { NO_WEBGPU } from "./view-copy";
