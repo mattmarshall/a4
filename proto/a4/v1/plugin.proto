@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Third-party plugins: the signed package a pen or overlay ships in, the
 // message the host sends it when it starts, and the record A4 keeps for an
 // installed plugin. Read and checked by lib/models/package.ts; packed by

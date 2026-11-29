@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Share links: one page, or a pair, carried in a link's fragment, which
 // browsers never send to the server. A link is the workbench URL with the
 // fragment "s1." followed by base64url (no padding) of this message

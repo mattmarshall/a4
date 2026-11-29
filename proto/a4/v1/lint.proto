@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The result of `a4 lint`: each context file checked against the page, with
 // its outcome and its analysis report, and each stack judged as a whole
 // (`a4 stacks --json` prints a StackList of the same reports). Printed by `a4 lint --json` as proto3

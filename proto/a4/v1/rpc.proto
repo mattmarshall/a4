@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The worker transport: how the page calls a SheetModelService that runs in a
 // worker, over a MessagePort, with every message an RpcFrame in protobuf
 // bytes. It is internal to a worker and the page that starts it, which always

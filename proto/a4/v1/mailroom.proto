@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The mailroom's results: what `a4 mailroom`'s MCP tools return to programs as
 // structured content, in proto3 JSON. `lint_page` returns a PageCheck,
 // `write_letter` a FiledLetter, and `read_letter` a LetterDelivery. In the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The density analysis of one page, as a report: for a CI lint command, a
 // server, or anything else that reads A4's judgment without the browser.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The served library (README, "Served library"): `a4 serve` answers each page
 // store operation as a POST to /a4.v1.PageStoreService/<Method> with these
 // messages as binary protobuf bodies, the shape of a unary Connect call. The

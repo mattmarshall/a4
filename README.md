@@ -1576,3 +1576,13 @@ Propose new work as a change (`/openspec-propose`), implement it
   Use them to compare pages, not to budget exact model limits.
 - Double-width characters (CJK, emoji) and glyphs outside IBM Plex Mono's
   Latin sets can break the one-character-per-cell grid.
+
+## License
+
+A4 is licensed under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`); see [LICENSE](LICENSE).
+
+The record schemas in `proto/` and the code generated from them in `lib/gen/`
+are licensed under the Apache License 2.0 instead (`Apache-2.0`); see
+[LICENSE-APACHE](LICENSE-APACHE). Other programs can read and write A4's
+records, such as the mailroom's results, under those terms.

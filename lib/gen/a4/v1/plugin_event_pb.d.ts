@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Cross-tab plugin events: what one tab tells the others on the "a4-plugins"
 // BroadcastChannel, posted as the binary encoding of PluginEvent.
 

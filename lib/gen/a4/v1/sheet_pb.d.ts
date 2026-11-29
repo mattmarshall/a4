@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // A4 sheet records: one page of agent context as text and as a grid tensor.
 //
 // The page text is the source of truth. The grid is a lossless, fixed-shape
