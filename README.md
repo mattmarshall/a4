@@ -1556,6 +1556,7 @@ tasks, are archived under `openspec/changes/archive/`:
 - `2026-11-27-harden-served-identity`
 - `2026-11-28-tidy-copies-and-dev-worker`
 - `2026-11-28-finish-ui-copy`
+- `2026-11-28-add-mailroom-review`
 
 ```bash
 openspec list --specs

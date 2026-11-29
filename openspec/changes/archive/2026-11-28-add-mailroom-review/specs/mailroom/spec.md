@@ -237,14 +237,13 @@ one is given.
 - **THEN** the message holds the Handoff form, starting "HANDOFF ·", and asks the agent to file it with `write_letter` and the topic "auth"
 
 ### Requirement: Results for models and programs
-Each tool result SHALL hold readable text for the model, and SHALL hold as
-structured content, in proto3 JSON, an `a4.v1.PageCheck` (`lint_page`), an
-`a4.v1.FiledLetter` (`write_letter`), an `a4.v1.LetterDelivery`
-(`read_letter`), an `a4.v1.ReviewList` (`list_letters`), an
-`a4.v1.LetterReview` (`review_letter`), or an `a4.v1.SealResult`
-(`seal_letter`). The structured content of `lint_page`, `write_letter`, and
-`seal_letter` SHALL NOT contain the text that was checked or sealed, and that
-of `list_letters` SHALL hold no letter text beyond each letter's title.
+Each tool result SHALL hold readable text for the model and, as structured
+content in proto3 JSON, its `a4.v1` record: a `PageCheck` (`lint_page`),
+`FiledLetter` (`write_letter`), `LetterDelivery` (`read_letter`), `ReviewList`
+(`list_letters`), `LetterReview` (`review_letter`), or `SealResult`
+(`seal_letter`). The records of `lint_page`, `write_letter`, and `seal_letter`
+SHALL NOT contain the text checked or sealed, and that of `list_letters` SHALL
+hold no letter text beyond titles.
 
 #### Scenario: A secret in a checked page
 - **WHEN** a client checks text containing the line "token: sk-test-123" with `lint_page`
