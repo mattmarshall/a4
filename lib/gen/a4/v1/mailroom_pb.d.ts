@@ -1,11 +1,16 @@
 // The mailroom's results: what `a4 mailroom`'s MCP tools return to programs as
 // structured content, in proto3 JSON. `lint_page` returns a PageCheck,
-// `write_letter` a FiledLetter, and `read_letter` a LetterDelivery. Built by
-// lib/desk/mailroom.ts.
+// `write_letter` a FiledLetter, and `read_letter` a LetterDelivery. In the
+// reviewer role (`a4 mailroom --reviewer <name>`), `list_letters` returns a
+// ReviewList, `review_letter` a LetterReview, and `seal_letter` a SealResult.
+// Built by lib/desk/mailroom.ts.
 //
 // A PageCheck and a FiledLetter never carry the text that was checked (repeated
 // terms excepted, inside the AnalysisReport). A LetterDelivery carries a
-// letter's text only when the letter is accepted with its seal intact.
+// letter's text only when the letter is accepted with its seal intact. A
+// ReviewList carries each draft's title and no other text, a LetterReview
+// carries the text of the letter whose bytes have its digest, and a SealResult
+// carries no letter text.
 //
 // Each record's `note` holds the result's readable words, in English, for the
 // model: some clients show a model only the structured content. A note never
@@ -18,9 +23,9 @@
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 import type { LintOutcome } from "./lint_pb.js";
-import type { AnalysisReport } from "./analysis_pb.js";
+import type { AnalysisReport, Verdict } from "./analysis_pb.js";
 import type { PaperSize } from "./sheet_pb.js";
-import type { Letter } from "./letter_pb.js";
+import type { Letter, Postmark } from "./letter_pb.js";
 
 /**
  * Describes the file a4/v1/mailroom.proto.
@@ -197,6 +202,211 @@ export declare type LetterDelivery = Message<"a4.v1.LetterDelivery"> & {
 export declare const LetterDeliverySchema: GenMessage<LetterDelivery>;
 
 /**
+ * The drafts waiting for a seal: `list_letters` in the reviewer role. A draft
+ * that can't be read (over 1 MiB, or not UTF-8) isn't listed, since it can't
+ * be sealed.
+ *
+ * @generated from message a4.v1.ReviewList
+ */
+export declare type ReviewList = Message<"a4.v1.ReviewList"> & {
+  /**
+   * Draft letters, oldest first.
+   *
+   * @generated from field: repeated a4.v1.PendingLetter letters = 1;
+   */
+  letters: PendingLetter[];
+
+  /**
+   * The list in words: how many drafts wait, and a line for each with its
+   * title. No other letter text.
+   *
+   * @generated from field: string note = 2;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message a4.v1.ReviewList.
+ * Use `create(ReviewListSchema)` to create a new message.
+ */
+export declare const ReviewListSchema: GenMessage<ReviewList>;
+
+/**
+ * A draft letter waiting for a seal.
+ *
+ * @generated from message a4.v1.PendingLetter
+ */
+export declare type PendingLetter = Message<"a4.v1.PendingLetter"> & {
+  /**
+   * Its path, rows used, and size. Its state is LETTER_STATE_DRAFT.
+   *
+   * @generated from field: a4.v1.Letter letter = 1;
+   */
+  letter?: Letter | undefined;
+
+  /**
+   * "urn:a4:letter:sha256:" + 64 lowercase hexadecimal digits of its current
+   * bytes: what `review_letter` and `seal_letter` take.
+   *
+   * @generated from field: string digest = 2;
+   */
+  digest: string;
+
+  /**
+   * Its first non-blank line, trimmed and cut to 80 characters: the only
+   * letter text in the list.
+   *
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * Its page's rows: 60 on A4, 42 on A5, 29 on A6.
+   *
+   * @generated from field: uint32 page_rows = 4;
+   */
+  pageRows: number;
+
+  /**
+   * Rows over its page; 0 when it fits. Only a letter that fits can be
+   * accepted.
+   *
+   * @generated from field: uint32 over_by = 5;
+   */
+  overBy: number;
+
+  /**
+   * The desk's verdict, on its page.
+   *
+   * @generated from field: a4.v1.Verdict verdict = 6;
+   */
+  verdict: Verdict;
+
+  /**
+   * The digest of the newest accepted letter, with its seal intact, that
+   * sorts before it, for Compare: the parent its postmark would record.
+   * Empty when there is none.
+   *
+   * @generated from field: string previous = 7;
+   */
+  previous: string;
+};
+
+/**
+ * Describes the message a4.v1.PendingLetter.
+ * Use `create(PendingLetterSchema)` to create a new message.
+ */
+export declare const PendingLetterSchema: GenMessage<PendingLetter>;
+
+/**
+ * A letter shown for review: `review_letter` in the reviewer role.
+ *
+ * @generated from message a4.v1.LetterReview
+ */
+export declare type LetterReview = Message<"a4.v1.LetterReview"> & {
+  /**
+   * True when a letter's current bytes have the digest, and `text` holds them.
+   *
+   * @generated from field: bool found = 1;
+   */
+  found: boolean;
+
+  /**
+   * The letter whose current bytes have the digest, in any state; or one
+   * whose postmark has it, when its bytes changed after it was sealed. Unset
+   * when no letter has it.
+   *
+   * @generated from field: a4.v1.Letter letter = 2;
+   */
+  letter?: Letter | undefined;
+
+  /**
+   * The digest asked for.
+   *
+   * @generated from field: string digest = 3;
+   */
+  digest: string;
+
+  /**
+   * The letter's exact text; only when found.
+   *
+   * @generated from field: string text = 4;
+   */
+  text: string;
+
+  /**
+   * The letter's state and postmark in words, or why there's no text. Never
+   * the letter's text, which is in `text`.
+   *
+   * @generated from field: string note = 5;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message a4.v1.LetterReview.
+ * Use `create(LetterReviewSchema)` to create a new message.
+ */
+export declare const LetterReviewSchema: GenMessage<LetterReview>;
+
+/**
+ * The result of sealing a letter: `seal_letter` in the reviewer role.
+ *
+ * @generated from message a4.v1.SealResult
+ */
+export declare type SealResult = Message<"a4.v1.SealResult"> & {
+  /**
+   * True when a postmark was written.
+   *
+   * @generated from field: bool sealed = 1;
+   */
+  sealed: boolean;
+
+  /**
+   * The letter's path, relative to the folder; set when sealed, and when the
+   * letter refused is known.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * The postmark written beside the letter; set when sealed.
+   *
+   * @generated from field: a4.v1.Postmark postmark = 3;
+   */
+  postmark?: Postmark | undefined;
+
+  /**
+   * Why nothing was written; SEAL_REFUSAL_UNSPECIFIED when sealed.
+   *
+   * @generated from field: a4.v1.SealRefusal refusal = 4;
+   */
+  refusal: SealRefusal;
+
+  /**
+   * Rows over the page, for SEAL_REFUSAL_OVER_PAGE.
+   *
+   * @generated from field: uint32 over_by = 5;
+   */
+  overBy: number;
+
+  /**
+   * The seal in words: who sealed what, and that a seal records acceptance,
+   * not truth; or why nothing was sealed. Never the letter's text.
+   *
+   * @generated from field: string note = 6;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message a4.v1.SealResult.
+ * Use `create(SealResultSchema)` to create a new message.
+ */
+export declare const SealResultSchema: GenMessage<SealResult>;
+
+/**
  * @generated from enum a4.v1.FilingRefusal
  */
 export enum FilingRefusal {
@@ -245,4 +455,49 @@ export enum FilingRefusal {
  * Describes the enum a4.v1.FilingRefusal.
  */
 export declare const FilingRefusalSchema: GenEnum<FilingRefusal>;
+
+/**
+ * @generated from enum a4.v1.SealRefusal
+ */
+export enum SealRefusal {
+  /**
+   * @generated from enum value: SEAL_REFUSAL_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No letter's current bytes or postmark have the digest: the letter may
+   * have changed since it was shown.
+   *
+   * @generated from enum value: SEAL_REFUSAL_NO_LETTER = 1;
+   */
+  NO_LETTER = 1,
+
+  /**
+   * The letter with the digest already has a postmark, which is never
+   * replaced.
+   *
+   * @generated from enum value: SEAL_REFUSAL_ALREADY_SEALED = 2;
+   */
+  ALREADY_SEALED = 2,
+
+  /**
+   * Returning a letter needs a reason.
+   *
+   * @generated from enum value: SEAL_REFUSAL_NO_REASON = 3;
+   */
+  NO_REASON = 3,
+
+  /**
+   * Accepting a letter needs it to fit its page.
+   *
+   * @generated from enum value: SEAL_REFUSAL_OVER_PAGE = 4;
+   */
+  OVER_PAGE = 4,
+}
+
+/**
+ * Describes the enum a4.v1.SealRefusal.
+ */
+export declare const SealRefusalSchema: GenEnum<SealRefusal>;
 

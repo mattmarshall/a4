@@ -222,7 +222,7 @@ export class PostmarkExistsError extends Error {
   }
 }
 
-export type SealRefusal = "not-a-letter" | "blank-signer" | "no-reason" | "unreadable" | "over-page";
+export type SealRefusal = "not-a-letter" | "blank-signer" | "no-reason" | "unreadable" | "over-page" | "changed";
 
 /** A seal A4 won't write; nothing was changed. */
 export class SealRefusedError extends Error {
@@ -247,6 +247,13 @@ export interface SealOptions {
   readonly signer: string;
   /** Epoch milliseconds: when it was sealed. */
   readonly now: number;
+  /**
+   * The digest of the bytes the person was shown. When given, the seal is
+   * refused ("changed") unless the bytes read now have it, so consent to seal
+   * one text can't seal another. The app leaves it out: its seal dialog reads
+   * the letter as it seals.
+   */
+  readonly expectedDigest?: string;
 }
 
 /** The postmark as written to disk: pretty proto3 JSON and a final newline. */
@@ -275,6 +282,10 @@ export async function sealLetter(fs: FolderFs, path: string, options: SealOption
   if (bytes === null || text === null) {
     throw new SealRefusedError("unreadable", `“${path}” isn’t UTF-8 text of at most 1 MiB.`);
   }
+  const digest = await letterDigest(bytes);
+  if (options.expectedDigest !== undefined && digest !== options.expectedDigest) {
+    throw new SealRefusedError("changed", `“${path}” changed since it was shown: its bytes have another digest.`);
+  }
   if (options.verdict === "accepted") {
     const { fit } = judgeFile(text, sizeOfName(path));
     if (!fit.fits) {
@@ -293,7 +304,7 @@ export async function sealLetter(fs: FolderFs, path: string, options: SealOption
   );
   const postmark = create(PostmarkSchema, {
     letter: name,
-    digest: await letterDigest(bytes),
+    digest,
     verdict: options.verdict === "accepted" ? LetterVerdict.ACCEPTED : LetterVerdict.RETURNED,
     reason,
     signer,

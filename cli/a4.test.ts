@@ -398,6 +398,75 @@ test("a4 mailroom: a missing folder, an option, or two folders is a usage error 
   });
 });
 
+test("a4 mailroom --reviewer: a blank name, or --reviewer on another command, is a usage error (exit 2)", async () => {
+  await inFolder({ "AGENTS.md": light }, async (dir) => {
+    for (const name of ["", "  "]) {
+      const blank = a4(dir, ["mailroom", "--reviewer", name]);
+      assert.equal(blank.status, 2, JSON.stringify(name));
+      assert.match(blank.stderr, /The reviewer needs a name/);
+      assert.equal(blank.stdout, "", "nothing served");
+    }
+    const lint = a4(dir, ["lint", "--reviewer", "Matt"]);
+    assert.equal(lint.status, 2);
+    assert.match(lint.stderr, /--reviewer isn’t an option of a4 lint/);
+    assert.equal(a4(dir, ["letters", "--reviewer", "Matt"]).status, 2);
+  });
+});
+
+test("a4 mailroom --reviewer serves the review tools, seals as the trimmed name, and writes only the postmark", async () => {
+  await inFolder({ "AGENTS.md": light, [L1]: LETTER_1, [L2]: LETTER_2 }, async (dir) => {
+    await seal(dir, L1, "accepted");
+    const files = ["AGENTS.md", L1, L2, `${L1}.postmark.json`].map((p) => join(dir, ...p.split("/")));
+    const before = await Promise.all(files.map(async (f) => [await readFile(f), (await stat(f)).mtimeMs] as const));
+    const list = messages(
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_letters", arguments: {} } },
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "write_letter", arguments: { text: LETTER_3 } } },
+    );
+    const listed = a4(dir, ["mailroom", "--reviewer", "  Matt "], [], list);
+    assert.equal(listed.stderr, "");
+    assert.equal(listed.status, 0);
+    const replies = listed.stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(replies[0].result.capabilities, { tools: { listChanged: false } });
+    assert.match(replies[0].result.instructions, /for Matt\./);
+    assert.deepEqual(
+      replies[1].result.tools.map((t: { name: string }) => t.name),
+      ["list_letters", "review_letter", "seal_letter"],
+    );
+    const [pending] = replies[2].result.structuredContent.letters;
+    assert.equal(pending.letter.path, L2);
+    assert.equal(pending.title, "HANDOFF · auth · 2026-11-25");
+    assert.ok(!listed.stdout.includes("SECRET-TEXT-42"), "no letter text beyond titles");
+    assert.equal(replies[3].error.code, -32602, "no agent tools in the reviewer role");
+
+    const sealing = messages({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "seal_letter", arguments: { digest: pending.digest, verdict: "accepted" } },
+    });
+    const sealed = JSON.parse(a4(dir, ["mailroom", "--reviewer", "  Matt "], [], sealing).stdout);
+    assert.equal(sealed.result.structuredContent.sealed, true);
+    const postmark = JSON.parse(await readFile(join(dir, ...`${L2}.postmark.json`.split("/")), "utf8"));
+    assert.equal(postmark.signer, "Matt", "trimmed");
+    assert.equal(postmark.digest, pending.digest);
+    const after = await Promise.all(files.map(async (f) => [await readFile(f), (await stat(f)).mtimeMs] as const));
+    assert.deepEqual(after, before, "no other file changed");
+    assert.deepEqual((await readdir(join(dir, ".agents", "letters"))).sort(), [
+      "2026-11-24-1700-auth.md",
+      "2026-11-24-1700-auth.md.postmark.json",
+      "2026-11-25-0930-auth.md",
+      "2026-11-25-0930-auth.md.postmark.json",
+    ]);
+    const latest = a4(dir, ["letters", "--latest"]);
+    assert.equal(latest.stdout, LETTER_2, "delivered like any accepted letter");
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Stacks: a4 lint, a4 stacks, a4 stack
 

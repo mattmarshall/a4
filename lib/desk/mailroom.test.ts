@@ -10,7 +10,8 @@ import {
   nodeFixture,
   type TestFolder,
 } from "../persist/folder/testing/fixtures.ts";
-import { LetterState, readLetters, sealLetter } from "./index.ts";
+import { Verdict } from "../gen/a4/v1/analysis_pb.js";
+import { LetterState, postmarkPath, readLetters, sealLetter } from "./index.ts";
 import { lintFile, LintOutcome } from "./lint.ts";
 import {
   checkPage,
@@ -22,7 +23,14 @@ import {
   findLetter,
   isLetterDigest,
   isTopic,
+  letterTitle,
   PageCheckSchema,
+  ReviewListSchema,
+  reviewByDigest,
+  reviewList,
+  sealByDigest,
+  SealRefusal,
+  SealResultSchema,
   textProblem,
 } from "./mailroom.ts";
 
@@ -84,6 +92,16 @@ test("topics: a-z, 0-9, and single inner hyphens, at most 40 characters", () => 
   for (const bad of ["", "../notes", "Auth Migration", "a--b", "-a", "a-", "a.md", "a/b", "a".repeat(41)]) {
     assert.ok(!isTopic(bad), bad);
   }
+});
+
+test("a title is the first non-blank line, trimmed and cut to 80 characters", () => {
+  assert.equal(
+    letterTitle("\n  \n  HANDOFF · auth migration · 2026-11-28  \r\nNext line.\n"),
+    "HANDOFF · auth migration · 2026-11-28",
+  );
+  assert.equal(letterTitle("x".repeat(100)), "x".repeat(80));
+  assert.equal(letterTitle("🙂".repeat(81)), "🙂".repeat(80), "characters, not code units");
+  assert.equal(letterTitle(" \n\t\n"), "");
 });
 
 test("digests: only the URN with 64 lowercase hexadecimal digits", () => {
@@ -288,6 +306,205 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
         delivery.returnedSince.map((l) => [l.path, l.postmark?.reason]),
         [[B, "Missing the rollback plan"]],
       );
+    });
+  });
+
+  /** Seal by digest as the reviewer "Matt". */
+  const sealAs = (
+    fs: FolderFs,
+    letters: Awaited<ReturnType<typeof readLetters>>,
+    digest: string,
+    verdict: "accepted" | "returned",
+    reason?: string,
+  ) =>
+    sealByDigest(fs, letters, digest, {
+      verdict,
+      signer: "Matt",
+      now: NOW,
+      ...(reason === undefined ? {} : { reason }),
+    });
+
+  test(`${label}: review lists drafts oldest first, each with the accepted letter before it`, async () => {
+    const D0 = `${DIR}/2026-11-24-1600-auth.md`;
+    const P = `${DIR}/2026-11-24-1700-auth.md`;
+    const D1 = `${DIR}/2026-11-25-0900-auth.md`;
+    const D2 = `${DIR}/2026-11-25-0910-auth.md`;
+    const R = `${DIR}/2026-11-25-0920-auth.md`;
+    const files = {
+      [D0]: `${fits}\nD0.\n`,
+      [P]: `${fits}\nP.\n`,
+      [D1]: `\nHANDOFF · auth migration · 2026-11-28\nLine two.\ntoken: sk-test-123\n`,
+      [D2]: rows(63),
+      [R]: `${fits}\nR.\n`,
+    };
+    await inFolder(files, async (fs) => {
+      const accepted = await sealLetter(fs, P, { verdict: "accepted", signer: "Matt", now: NOW });
+      await sealLetter(fs, R, { verdict: "returned", reason: "Redo", signer: "Matt", now: NOW });
+      const letters = await readLetters(fs);
+      const { list, judgments } = reviewList(letters);
+      assert.deepEqual(
+        list.letters.map((l) => l.letter?.path),
+        [D0, D1, D2],
+        "only drafts, oldest first",
+      );
+      assert.deepEqual(
+        list.letters.map((l) => l.previous),
+        ["", accepted.digest, accepted.digest],
+      );
+      assert.deepEqual(
+        list.letters.map((l) => l.digest),
+        [D0, D1, D2].map((path) => letters.find((l) => l.letter.path === path)?.digest),
+      );
+      assert.equal(judgments.length, 3);
+      const [, titled, over] = list.letters;
+      assert.equal(titled?.title, "HANDOFF · auth migration · 2026-11-28");
+      assert.equal(titled?.overBy, 0);
+      assert.equal(over?.letter?.rowsUsed, 63);
+      assert.equal(over?.pageRows, 60);
+      assert.equal(over?.overBy, 3);
+      assert.equal(over?.verdict, Verdict.OVERFLOWING);
+      const json = toJsonString(ReviewListSchema, list);
+      assert.ok(!json.includes("sk-test-123"), "no letter text beyond titles");
+      assert.ok(!json.includes("Line two"));
+    });
+  });
+
+  test(`${label}: with every letter sealed, nothing waits for review`, async () => {
+    const A = `${DIR}/2026-11-24-1700-auth.md`;
+    await inFolder({ [A]: fits }, async (fs) => {
+      assert.equal(reviewList(await readLetters(fs)).list.letters.length, 1);
+      await sealLetter(fs, A, { verdict: "accepted", signer: "Matt", now: NOW });
+      assert.deepEqual(reviewList(await readLetters(fs)).list.letters, []);
+    });
+  });
+
+  test(`${label}: a review shows a letter's exact text by its digest, in any state`, async () => {
+    const P = `${DIR}/2026-11-24-1700-auth.md`;
+    const C = `${DIR}/2026-11-25-0900-auth.md`;
+    const D = `${DIR}/2026-11-25-0910-auth.md`;
+    await inFolder({ [P]: `${fits}\nP.\n`, [C]: `${fits}\nC.\n`, [D]: `${fits}\nD.\n` }, async (fs, folder) => {
+      const accepted = await sealLetter(fs, P, { verdict: "accepted", signer: "Matt", now: NOW });
+      const changed = await sealLetter(fs, C, { verdict: "accepted", signer: "Matt", now: NOW });
+      await folder.put(C, "Changed after sealing.\n");
+      const letters = await readLetters(fs);
+      const draft = letters.find((l) => l.letter.path === D);
+      assert.ok(draft?.digest);
+
+      const d = reviewByDigest(letters, draft.digest);
+      assert.equal(d.found, true);
+      assert.equal(d.text, `${fits}\nD.\n`);
+      assert.equal(d.letter?.state, LetterState.DRAFT);
+
+      const p = reviewByDigest(letters, accepted.digest);
+      assert.equal(p.text, `${fits}\nP.\n`);
+      assert.equal(p.letter?.postmark?.signer, "Matt");
+
+      const c = reviewByDigest(letters, changed.digest);
+      assert.equal(c.found, false, "only its postmark has the digest");
+      assert.equal(c.text, "");
+      assert.equal(c.letter?.state, LetterState.BROKEN);
+
+      const now = letters.find((l) => l.letter.path === C)?.digest;
+      assert.ok(now);
+      assert.equal(reviewByDigest(letters, now).text, "Changed after sealing.\n", "its bytes now, in any state");
+
+      const none = reviewByDigest(letters, `urn:a4:letter:sha256:${"0".repeat(64)}`);
+      assert.equal(none.found, false);
+      assert.equal(none.letter, undefined);
+    });
+  });
+
+  test(`${label}: a seal by digest seals the draft with those bytes, as the reviewer`, async () => {
+    const P = `${DIR}/2026-11-24-1700-auth.md`;
+    const D = `${DIR}/2026-11-25-0900-auth.md`;
+    const text = `${fits}\nLine two.\ntoken: sk-test-123\n`;
+    await inFolder({ [P]: `${fits}\nP.\n`, [D]: text }, async (fs, folder) => {
+      const accepted = await sealLetter(fs, P, { verdict: "accepted", signer: "Ana", now: NOW });
+      const letters = await readLetters(fs);
+      const digest = letters.find((l) => l.letter.path === D)?.digest;
+      assert.ok(digest);
+      const result = await sealAs(fs, letters, digest, "accepted");
+      assert.equal(result.sealed, true);
+      assert.equal(result.path, D);
+      assert.equal(result.refusal, SealRefusal.UNSPECIFIED);
+      assert.equal(result.postmark?.signer, "Matt");
+      assert.equal(result.postmark?.digest, digest);
+      assert.equal(result.postmark?.parent, accepted.digest);
+      assert.equal(await folder.text(D), text, "the letter is unchanged");
+      assert.ok(!toJsonString(SealResultSchema, result).includes("sk-test-123"), "no letter text in the record");
+      const delivery = deliverLatest(await readLetters(fs));
+      assert.equal(delivery.letter?.path, D);
+      assert.equal(delivery.text, text);
+    });
+  });
+
+  test(`${label}: a seal by digest refuses changed, unknown, sealed, unexplained, and over-page letters`, async () => {
+    const P = `${DIR}/2026-11-24-1700-auth.md`;
+    const D = `${DIR}/2026-11-25-0900-auth.md`;
+    const R = `${DIR}/2026-11-25-0910-auth.md`;
+    const O = `${DIR}/2026-11-25-0920-auth.md`;
+    const S = `${DIR}/2026-11-25-0930-deploy.a6.md`;
+    const short = Array.from({ length: 31 }, (_, i) => `Row ${i + 1}.`).join("\n");
+    const files = { [P]: `${fits}\nP.\n`, [D]: `${fits}\nD.\n`, [R]: `${fits}\nR.\n`, [O]: rows(63), [S]: short };
+    await inFolder(files, async (fs, folder) => {
+      const accepted = await sealLetter(fs, P, { verdict: "accepted", signer: "Ana", now: NOW });
+      const postmark = await folder.text(postmarkPath(P));
+      const listed = await readLetters(fs);
+      const digestOf = (path: string) => listed.find((l) => l.letter.path === path)?.digest ?? "";
+
+      // D changes after it was listed: neither the stale listing nor a fresh one can seal it.
+      await folder.put(D, `${fits}\nD, edited.\n`);
+      assert.equal((await sealAs(fs, listed, digestOf(D), "accepted")).refusal, SealRefusal.NO_LETTER);
+      assert.equal((await sealAs(fs, await readLetters(fs), digestOf(D), "accepted")).refusal, SealRefusal.NO_LETTER);
+
+      const unknown = await sealAs(fs, listed, `urn:a4:letter:sha256:${"0".repeat(64)}`, "accepted");
+      assert.equal(unknown.refusal, SealRefusal.NO_LETTER);
+      assert.equal(unknown.path, "");
+
+      const sealed = await sealAs(fs, listed, accepted.digest, "returned", "Redo");
+      assert.equal(sealed.refusal, SealRefusal.ALREADY_SEALED);
+      assert.equal(sealed.path, P);
+      assert.equal(await folder.text(postmarkPath(P)), postmark, "its postmark is unchanged");
+
+      const unexplained = await sealAs(fs, listed, digestOf(R), "returned", "  ");
+      assert.equal(unexplained.refusal, SealRefusal.NO_REASON);
+
+      const over = await sealAs(fs, listed, digestOf(O), "accepted");
+      assert.equal(over.refusal, SealRefusal.OVER_PAGE);
+      assert.equal(over.overBy, 3);
+      const postcard = await sealAs(fs, listed, digestOf(S), "accepted");
+      assert.equal(postcard.refusal, SealRefusal.OVER_PAGE);
+      assert.equal(postcard.overBy, 2);
+
+      // Sealed by someone else since the listing: the postmark is theirs, and stays.
+      await sealLetter(fs, R, { verdict: "accepted", signer: "Ana", now: NOW });
+      const theirs = await folder.text(postmarkPath(R));
+      assert.equal((await sealAs(fs, listed, digestOf(R), "returned", "Redo")).refusal, SealRefusal.ALREADY_SEALED);
+      assert.equal(await folder.text(postmarkPath(R)), theirs);
+
+      assert.deepEqual(
+        (await names(fs)).filter((n) => n.endsWith(".postmark.json")),
+        ["2026-11-24-1700-auth.md.postmark.json", "2026-11-25-0910-auth.md.postmark.json"],
+        "no refusal wrote a postmark",
+      );
+    });
+  });
+
+  test(`${label}: the same bytes filed twice are sealed one at a time, oldest first`, async () => {
+    const A = `${DIR}/2026-11-24-1700-auth.md`;
+    const B = `${DIR}/2026-11-25-0900-auth.md`;
+    await inFolder({ [A]: fits, [B]: fits }, async (fs) => {
+      const letters = await readLetters(fs);
+      const digest = letters[0]?.digest;
+      assert.ok(digest);
+      assert.equal((await sealAs(fs, letters, digest, "accepted")).path, A);
+      const again = await readLetters(fs);
+      assert.deepEqual(
+        reviewList(again).list.letters.map((l) => l.letter?.path),
+        [B],
+      );
+      assert.equal((await sealAs(fs, again, digest, "accepted")).path, B);
+      assert.equal((await sealAs(fs, await readLetters(fs), digest, "accepted")).refusal, SealRefusal.ALREADY_SEALED);
     });
   });
 }

@@ -135,6 +135,28 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
     });
   });
 
+  test(`${label}: a seal given the digest the person was shown seals only those bytes`, async () => {
+    await inFolder({ [A]: fits, [B]: `${fits}\nB.\n` }, async (fs, folder) => {
+      const shown = await letterDigest(new TextEncoder().encode(fits));
+      const sealed = await sealLetter(fs, A, { verdict: "accepted", signer: "Matt", now: NOW, expectedDigest: shown });
+      assert.equal(sealed.digest, shown);
+
+      const listed = (await readLetters(fs)).find((l) => l.letter.path === B)?.digest;
+      assert.ok(listed);
+      await folder.put(B, `${fits}\nB, edited after it was shown.\n`);
+      await assert.rejects(
+        sealLetter(fs, B, { verdict: "accepted", signer: "Matt", now: NOW, expectedDigest: listed }),
+        (e: unknown) => e instanceof SealRefusedError && e.reason === "changed",
+      );
+      assert.equal(await fs.stat(postmarkPath(B)), null, "no postmark was written");
+      assert.equal((await readLetters(fs))[1]?.letter.state, LetterState.DRAFT);
+
+      // Without an expected digest, the seal takes the bytes as they are now, as the app's does.
+      const now = await accept(fs, B);
+      assert.equal(now.digest, (await readLetters(fs))[1]?.digest);
+    });
+  });
+
   test(`${label}: a second seal is refused and the first postmark is unchanged`, async () => {
     await inFolder({ [A]: fits }, async (fs, folder) => {
       await accept(fs, A);

@@ -165,8 +165,10 @@ a system that runs agents and schedules people:
 
 - A harness writes the letter at each checkpoint, as the human-readable body
   of its own handoff record.
-- A system that allocates reviewers' attention can register the mailroom and
-  offer letters for review slots, one page per slot.
+- A system that allocates reviewers' attention can start the mailroom's
+  reviewer role for a person. It lists the drafts, shows one per review slot
+  beside the letter before it, and seals it only after the person accepts
+  that exact call.
 - The seal becomes that system's acceptance record, with its rationale. The
   postmark digest is what its logs and ledgers cite.
 - The next task receives the accepted letter alongside its structured fields,
@@ -246,10 +248,8 @@ Each step is its own OpenSpec change, in this order.
    - **Records:** results carry `a4.v1.PageCheck`, `FiledLetter`, and
      `LetterDelivery` as structured content, so any outside harness or
      review system can register the mailroom as a plain MCP server.
-   - **Still to come:**
-     - a tool that seals on a person's recorded verdict, if an outside
-       review system makes the case for one;
-     - showing drafts to a reviewer outside A4.
+   - **Left for the reviewer role, now built:** a tool that seals on a
+     person's recorded verdict, and showing drafts to a reviewer outside A4.
 4. **`add-stacks`, built.** Context counts as paper (README, "Page sizes",
    "Stacks", and "Context X-ray").
    - **The fold ladder:** A5 cards (56 × 42 on Terminal) and A6 postcards
@@ -328,6 +328,28 @@ Each step is its own OpenSpec change, in this order.
    - **Still to come:**
      - a served library on another machine, which needs TLS and accounts;
      - copying pages between the two libraries without a zip.
+
+8. **`add-mailroom-review`, built.** A review system outside A4 can show
+   letters and record a person's seal (README, "Reviewing through another
+   system").
+   - **A second role:** `a4 mailroom --reviewer <name> [folder]` serves a
+     review system for one person, with three tools and none of the agent's:
+     - `list_letters` (read-only) lists the drafts waiting for a seal, each
+       with its digest, title, fit, verdict, and the accepted letter before
+       it;
+     - `review_letter` (read-only) returns a letter's exact text by digest,
+       for display and Compare;
+     - `seal_letter` (a write that isn't destructive) accepts or returns a
+       draft as the named reviewer, and writes the postmark the app writes.
+   - **Agents still can't seal.** The role is fixed when the process starts,
+     so an agent's mailroom never offers a seal.
+   - **A seal binds bytes.** The desk's `sealLetter` takes the digest the
+     person was shown, and refuses bytes that no longer have it.
+   - **Records:** `a4.v1.ReviewList`, `LetterReview`, and `SealResult`.
+   - **Still to come:**
+     - a notification when a new draft arrives, if a review system asks for
+       one;
+     - a signature that authenticates the signer, which a name doesn't.
 
 Nothing is left in Later: the roadmap above is built.
 

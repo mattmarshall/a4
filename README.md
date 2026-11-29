@@ -51,7 +51,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm a4 stacks [folder] [--json]` | List a folder's stacks with their page budgets (see "Stacks") |
 | `pnpm a4 stack <name> [folder] [--letter]` | Print a stack's pages, with the latest letter on top, for a session-start hook |
 | `pnpm a4 xray [folder] [--budget <pages>] [--json]` | Count what Claude Code loads before its first turn, in pages (see "Context X-ray") |
-| `pnpm a4 mailroom [folder]` | Serve a folder's letters to an agent over MCP on stdio (see "Mailroom") |
+| `pnpm a4 mailroom [folder] [--reviewer <name>]` | Serve a folder's letters to an agent over MCP on stdio, or with `--reviewer`, to a review system that seals for that person (see "Mailroom") |
 | `pnpm a4 share <file> [<file>]` | Print a share link to a page or a pair (see "Share links") |
 | `pnpm a4 open <link> [--out <folder>]` | Write a share link's pages to new files (see "Share links") |
 | `pnpm a4 serve <folder> [--port <n>] [--origin <url>] [--new-token]` | Serve a library of Markdown files to A4 on this machine (see "Served library") |
@@ -796,8 +796,9 @@ warn   6/60  Noisy        packages/api/CLAUDE.md — 37% of the ink is syntax
 ## Letters
 
 A letter is a one-page handoff between agent sessions. An agent writes one at
-the end of a session, a person reads it in A4 and seals it, and the next
-session starts from the newest accepted letter.
+the end of a session, a person reads it and seals it, in A4 or in a review
+system the mailroom serves, and the next session starts from the newest
+accepted letter.
 
 - **Where they live:**
   - A letter is a `.md` file directly in a repository's `.agents/letters/`
@@ -988,7 +989,8 @@ Before its first turn, Claude Code loads 3.42 pages (≈3,000 tokens) from 4 sou
 `a4 mailroom` is a local MCP server for one repository's letters. An agent
 checks a letter against the page, files it as a draft, and reads the latest
 letter a person accepted. Any MCP client can register it, whether it's a
-coding agent, a harness, or a review system.
+coding agent, a harness, or a review system. A review system starts its own,
+in the reviewer role (see "Reviewing through another system").
 
 | Tool | Annotations | What it does |
 | --- | --- | --- |
@@ -996,7 +998,8 @@ coding agent, a harness, or a review system.
 | `write_letter` | `readOnlyHint: false`, `destructiveHint: false` | Files `text` as a new draft, `.agents/letters/<UTC YYYY-MM-DD-HHMM>-<topic>.md` (topic default `letter`). With `size` `a5` or `a6` it files a card or a postcard, `…-<topic>.a5.md`. It doesn't file a letter over its size's rows (60, 42, or 29); the agent gets the rows over and the findings, and rewrites. It never writes over a file: a taken name gets `-2` to `-9`. |
 | `read_letter` | `readOnlyHint: true` | Returns the letter `a4 letters --latest` delivers: the newest accepted letter with its seal intact, its signer and digest, and a note for each letter returned since. Given a `digest`, it returns that letter if it was accepted, or else says its state. It never returns a draft's text. |
 
-- **No tool seals.** Agents write, people seal, in the app's seal dialog.
+- **No tool seals.** Agents write, people seal: in the app's seal dialog, or
+  through a review system that serves the reviewer role.
 - **The `letter` prompt** asks the agent to write a handoff letter from the
   Handoff form, check it with `lint_page`, and file it with `write_letter`.
   Claude Code shows it as `/mcp__a4__letter`.
@@ -1007,8 +1010,8 @@ coding agent, a harness, or a review system.
   among them) show the model only the structured content.
 - **Privacy:** it speaks MCP on standard input and output only and makes no
   network request. It reads only its folder, and creates only new letters in
-  `.agents/letters/`. Accepted letters' text goes only to the agent that
-  started it.
+  `.agents/letters/` (in the reviewer role, only new postmarks beside them).
+  Accepted letters' text goes only to the agent that started it.
 
 **Register it** (the folder is where the agent starts, so start your agent at
 the repository root, or name the folder after `mailroom`):
@@ -1040,6 +1043,45 @@ checkout's path. Other clients take the usual entry:
 A harness that runs agents itself can call `write_letter` at each checkpoint
 and `read_letter` when the next task starts. It can use the digest that
 `write_letter` returns to ask about the letter after a person seals it.
+
+### Reviewing through another system
+
+A system that decides which drafts a person reviews, and when, can show them
+the letters and record their seal. It starts a second mailroom for that
+person, in the reviewer role:
+
+```sh
+node ~/src/a4/cli/a4.ts mailroom --reviewer "Ana" /path/to/repo
+```
+
+The reviewer role offers three other tools, none of the agent's, and no
+prompt. The agent's mailroom still offers no seal.
+
+| Tool | Annotations | What it does |
+| --- | --- | --- |
+| `list_letters` | `readOnlyHint: true` | Lists the drafts waiting for a seal, oldest first. Each has the digest of its bytes, its first non-blank line as a title (at most 80 characters), its size, the rows it uses and the rows over its page, the desk's verdict, and `previous`: the digest of the accepted letter before it, for Compare. Beyond titles, it holds no letter text. |
+| `review_letter` | `readOnlyHint: true` | Returns the exact text of the letter whose current bytes have `digest`, in any state, with its state and postmark: the draft to show, and the letter before it. A digest that only a postmark still has, because the letter changed after it was sealed, gets no text. |
+| `seal_letter` | `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: true` | Accepts or returns the draft whose current bytes have `digest` (`verdict` is `accepted` or `returned`, and a return needs a `reason`). It writes the postmark the app writes, signed with the `--reviewer` name, and never changes the letter or replaces a postmark. It refuses a letter that changed since it was shown, one already sealed, an acceptance of a letter over its page, and a return without a reason. |
+
+- **Run `seal_letter` only after the person accepts that exact call:** the
+  tool, the digest, and the verdict. No answer means no seal. The role's
+  instructions tell the connecting system so.
+- **A seal binds the bytes that were shown.** `seal_letter` checks the digest
+  against the bytes it reads as it writes the postmark, so accepting one text
+  can't seal another, and a stale list can only fail.
+- **A seal records acceptance, not truth.** It says a person read the letter
+  and accepted or returned it. Neither a seal nor the desk's verdict is a
+  trust score.
+- **Results:** an `a4.v1.ReviewList`, `a4.v1.LetterReview`, or
+  `a4.v1.SealResult` (`proto/a4/v1/mailroom.proto`), each with its `note`.
+- **Whoever starts the process chooses the role.** The mailroom can't tell
+  who's calling. An agent that can run commands could start a reviewer role
+  itself, as it could write a postmark file by hand: the signer identifies a
+  person but doesn't authenticate one. Keep the reviewer role out of the
+  agent's MCP configuration, and grant shell access with that in mind.
+
+A seal made this way shows in the app like any other, and `read_letter` and
+`a4 letters --latest` deliver an accepted letter as usual.
 
 ## Share links
 

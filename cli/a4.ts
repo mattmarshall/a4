@@ -7,7 +7,7 @@
  *   pnpm a4 stacks [folder] [--json]
  *   pnpm a4 stack <name> [folder] [--letter]
  *   pnpm a4 xray [folder] [--budget <pages>] [--json]
- *   pnpm a4 mailroom [folder]
+ *   pnpm a4 mailroom [folder] [--reviewer <name>]
  *   pnpm a4 plugin keygen <file> | pack --card … | verify <file>
  *   pnpm a4 share <file> [<file>]
  *   pnpm a4 open <link> [--out <folder>]
@@ -19,7 +19,8 @@
  * plugin.ts, share.ts, serve.ts).
  * - `lint`, `letters`, `stacks`, `stack`, `xray`, and `share` only read files.
  * - `mailroom` serves the folder to an agent over MCP on standard input and
- *   output, and writes only new draft letters.
+ *   output, and writes only new draft letters. With `--reviewer`, it serves a
+ *   review system instead, and writes only new postmarks.
  * - `plugin` makes keys and packages and checks them, and never runs a
  *   plugin's code.
  * - `open` writes a link's pages to new files, never overwriting one.
@@ -47,7 +48,7 @@ const USAGE = `Usage: a4 lint [path ...] [--strict] [--exclude <glob>]... [--jso
        a4 stacks [folder] [--json]
        a4 stack <name> [folder] [--letter]
        a4 xray [folder] [--budget <pages>] [--json]
-       a4 mailroom [folder]
+       a4 mailroom [folder] [--reviewer <name>]
        a4 plugin keygen <file>
        a4 plugin pack --card <json> --code <js> --key <file> --publisher <name>
                       [--file <path>=<https url>]... [--out <file>]
@@ -92,8 +93,14 @@ pages and gives the total. It prints paths and numbers, never text.
 a4 mailroom serves a folder (the current folder by default) to an agent over
 the Model Context Protocol, on standard input and output: lint_page checks a
 page, write_letter files a new draft letter in ${LETTERS_DIR}/, and
-read_letter returns the latest accepted letter. No tool seals a letter.
+read_letter returns the latest accepted letter. None of these seals a letter.
 Register it with your agent rather than running it by hand.
+  --reviewer <name> Serve a review system for the person named, instead of an
+                    agent: list_letters lists the drafts waiting for a seal,
+                    review_letter shows one letter's text, and seal_letter
+                    accepts or returns a draft as <name>. Run seal_letter only
+                    after that person accepts the call. This role offers none
+                    of the agent's tools, and the agent's offers no seal.
 
 a4 plugin makes and checks third-party plugin packages (.a4plugin files). It
 never runs a plugin's code.
@@ -139,7 +146,7 @@ type Command =
   | ({ readonly kind: "stacks" } & StacksArgs)
   | ({ readonly kind: "stack" } & StackArgs)
   | ({ readonly kind: "xray" } & XrayArgs)
-  | { readonly kind: "mailroom"; readonly folder: string }
+  | { readonly kind: "mailroom"; readonly folder: string; readonly reviewer: string | null }
   | { readonly kind: "plugin"; readonly plugin: PluginArgs }
   | ({ readonly kind: "share" } & ShareArgs)
   | ({ readonly kind: "open" } & OpenArgs)
@@ -154,7 +161,7 @@ const COMMAND_OPTIONS: Readonly<Record<CommandName, readonly string[]>> = {
   stacks: ["json"],
   stack: ["letter"],
   xray: ["budget", "json"],
-  mailroom: [],
+  mailroom: ["reviewer"],
   plugin: PACK_OPTIONS,
   share: [],
   open: ["out"],
@@ -195,6 +202,7 @@ function parse(argv: readonly string[]): Command {
       port: { type: "string" },
       origin: { type: "string", multiple: true, default: [] },
       "new-token": { type: "boolean", default: false },
+      reviewer: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -252,9 +260,12 @@ function parse(argv: readonly string[]): Command {
       }
       return { kind: "xray", folder: paths[0] ?? ".", budget, json: values.json };
     }
-    case "mailroom":
+    case "mailroom": {
       if (paths.length > 1) throw new UsageError("a4 mailroom takes one folder.");
-      return { kind: "mailroom", folder: paths[0] ?? "." };
+      const reviewer = values.reviewer?.trim() ?? null;
+      if (reviewer === "") throw new UsageError("The reviewer needs a name: a4 mailroom --reviewer <name>.");
+      return { kind: "mailroom", folder: paths[0] ?? ".", reviewer };
+    }
     case "plugin":
       return { kind: "plugin", plugin: pluginArgs(paths, values, given) };
     case "share":
@@ -281,9 +292,14 @@ function parse(argv: readonly string[]): Command {
  * Serve a folder over MCP's stdio transport: one message per line in, one
  * response per line out, handled in order so writes never interleave.
  * Standard output carries protocol messages only. Exits 0 when input closes.
+ * With a reviewer, it serves the reviewer role, sealing as that person.
  */
-async function mailroom(folder: string): Promise<number> {
-  const server = createMailroom({ fs: nodeFolderSource.open(await folderArg(folder)), now: () => Date.now() });
+async function mailroom(folder: string, reviewer: string | null): Promise<number> {
+  const server = createMailroom({
+    fs: nodeFolderSource.open(await folderArg(folder)),
+    now: () => Date.now(),
+    role: reviewer === null ? { kind: "agent" } : { kind: "reviewer", signer: reviewer },
+  });
   const lines = createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY });
   for await (const line of lines) {
     for (const response of await server.handle(line)) process.stdout.write(`${response}\n`);
@@ -311,7 +327,7 @@ async function run(args: Exclude<Command, { kind: "help" }>): Promise<number> {
     case "xray":
       return runXray(args);
     case "mailroom":
-      return mailroom(args.folder);
+      return mailroom(args.folder, args.reviewer);
     case "plugin":
       return runPlugin(args.plugin);
     case "share":
