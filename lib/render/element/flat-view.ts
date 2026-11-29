@@ -19,10 +19,11 @@ export interface FlatSettings {
 const NO_SELECTION = { start: 0, end: 0, focused: false } as const;
 
 export class FlatView {
-  /** The flat sheet: paper, page canvas, and the textarea on top. */
+  /** The flat sheet: paper, page canvas, the paper's grain over it, and the textarea on top. */
   readonly element: HTMLDivElement;
   readonly #paper: HTMLDivElement;
   readonly #page: HTMLCanvasElement;
+  readonly #grain: HTMLDivElement;
   #shown: { readonly model: PageModel; readonly settings: FlatSettings } | null = null;
 
   constructor(input: HTMLTextAreaElement) {
@@ -33,7 +34,9 @@ export class FlatView {
     this.#page = document.createElement("canvas");
     this.#page.className = "page";
     this.#page.setAttribute("aria-hidden", "true");
-    for (const node of [this.#paper, this.#page, input]) this.element.appendChild(node);
+    this.#grain = document.createElement("div");
+    this.#grain.className = "grain";
+    for (const node of [this.#paper, this.#page, this.#grain, input]) this.element.appendChild(node);
   }
 
   draw(model: PageModel, settings: FlatSettings): void {
@@ -64,6 +67,8 @@ export class FlatView {
     this.element.style.height = height;
     this.#paper.style.width = width;
     this.#paper.style.height = `${paperH * scale}px`;
+    this.#grain.style.width = width;
+    this.#grain.style.height = `${paperH * scale}px`;
     this.#page.style.width = width;
     this.#page.style.height = height;
   }

@@ -24,8 +24,14 @@
     --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
     /* stylelint-enable a4/known-tokens */
 
-    --desk: #e8e5de;
-    --desk-line: #d6d2c8;
+    --desk: #dfdbd2;
+    --desk-line: #d0cbc0;
+
+    /* The desk's surface: a felt pad under a lamp. The lamp's pool of light,
+       the room's falloff toward the edges, and the felt's grain. */
+    --desk-lamp: rgb(255 251 242 / 50%);
+    --desk-falloff: rgb(70 52 30 / 12%);
+    --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24 0 0 0 0 0.19 0 0 0 0 0.13 0.22 0 0 0 -0.07'/%3E%3C/filter%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.42' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24 0 0 0 0 0.19 0 0 0 0 0.13 0 0.11 0 0 -0.045'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
     --panel: #f4f2ec;
     --panel-2: #ece9e1;
     --text: #1f1e1b;
@@ -103,6 +109,12 @@
     --hover-quiet: color-mix(in srgb, var(--text) 6%, transparent);
     --wash: color-mix(in srgb, var(--text) 4%, transparent);
 
+    /* The chosen option in a quiet control: a soft chip, no outline. */
+    --chip: color-mix(in srgb, var(--text) 9%, transparent);
+
+    /* A hairline that separates without drawing attention. */
+    --hairline: color-mix(in srgb, var(--border) 55%, transparent);
+
     /* The model lenses' violet: --model-ink marks paper, which stays light in
        both themes; --model-violet is for text and borders on panels. */
     --model-ink: rgb(var(--a4-model-rgb));
@@ -113,8 +125,11 @@
     :root {
       color-scheme: dark;
 
-      --desk: #1a1917;
+      --desk: #181715;
       --desk-line: #26241f;
+      --desk-lamp: rgb(255 226 186 / 7.5%);
+      --desk-falloff: rgb(0 0 0 / 50%);
+      --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.95 0 0 0 0 0.88 0.07 0 0 0 -0.02'/%3E%3C/filter%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.42' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.95 0 0 0 0 0.88 0 0.05 0 0 -0.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
       --panel: #22211e;
       --panel-2: #2a2925;
       --text: #ece9e2;
@@ -169,9 +184,10 @@
     min-inline-size: 0;
   }
 
+  /* The 3D canvas is transparent, so the desk's surface shows behind the paper. */
   a4-sheet {
     --a4-font: var(--font-mono);
-    --a4-desk: var(--desk);
+    --a4-desk: transparent;
   }
 }
 
@@ -235,6 +251,7 @@
     border-radius: var(--radius-6);
     border: 1px solid transparent;
     background: transparent;
+    color: var(--muted);
     cursor: pointer;
   }
 
@@ -265,10 +282,8 @@
 
   .btn[aria-pressed="true"],
   .seg button[aria-pressed="true"] {
-    background: var(--paper);
-    color: var(--ink);
-    border-color: var(--border);
-    box-shadow: 0 1px 1px #0000000d;
+    background: var(--chip);
+    color: var(--text);
   }
 
   .btn:disabled {
@@ -278,14 +293,16 @@
 
   .seg button:hover {
     background: var(--hover);
+    color: var(--text);
   }
 
-  /* Segmented controls sit in the top bar on a pill, like a tool group. */
+  /* In the top bar, segmented controls and tool groups are plain rows of
+     buttons: no wells or outlines, only the chosen option's chip. The
+     transparent border keeps their height. */
   .toolbar > .seg {
     padding: 2px;
     border-radius: var(--radius-8);
-    background: var(--panel-2);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
   }
 
   .tool-group {
@@ -294,8 +311,31 @@
     gap: 2px;
     padding: 2px;
     border-radius: var(--radius-8);
-    background: var(--panel-2);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+  }
+
+  /* Outlined buttons lose their outline where they sit among other controls:
+     the library and the top bar. Dialogs keep it. */
+  .library .btn-outline {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  /* The Fold and Pose buttons float on the desk, lightly frosted. */
+  .desk-tools .btn-outline {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 1px 2px #00000014;
+  }
+
+  /* In the top bar, a toggle that's on keeps its chip. */
+  .topbar .btn-outline {
+    border-color: transparent;
+  }
+
+  .topbar .btn-outline:not([aria-pressed="true"]) {
+    background: transparent;
   }
 
   /* Buttons in a group match segmented-control buttons, so the group is as tall as a .seg. */
@@ -698,16 +738,16 @@
     background: var(--panel);
   }
 
+  /* The save status: a dot and a word, no pill behind them. */
   .save-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-size: var(--text-12);
     white-space: nowrap;
-    padding: 2px 9px;
+    padding: 2px 4px;
     border-radius: var(--radius-pill);
     color: var(--ok);
-    background: var(--ok-soft);
   }
 
   .save-pill::before {
@@ -721,7 +761,6 @@
   .save-pill[data-status="unsaved"],
   .save-pill[data-status="saving"] {
     color: var(--muted);
-    background: var(--panel-2);
   }
 
   .save-pill[data-status="error"] {
@@ -886,7 +925,7 @@
     padding: 7px 14px;
     background: color-mix(in srgb, var(--desk) 88%, transparent);
     backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--desk-line);
+    border-bottom: 1px solid var(--hairline);
   }
 
   .toolbar {
@@ -923,8 +962,15 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background-image: radial-gradient(var(--desk-line) 1px, transparent 1px);
-    background-size: 18px 18px;
+    background-color: var(--desk);
+    background-image:
+      radial-gradient(ellipse 70% 62% at 50% 34%, var(--desk-lamp), transparent 72%),
+      radial-gradient(ellipse 130% 105% at 50% 38%, transparent 52%, var(--desk-falloff)),
+      var(--desk-grain);
+    background-size:
+      100% 100%,
+      100% 100%,
+      220px 220px;
   }
 
   .desk {
@@ -968,7 +1014,7 @@
   }
 
   .inspector {
-    border-left: 1px solid var(--desk-line);
+    border-left: 1px solid var(--hairline);
     background: var(--panel);
     padding: 12px 18px 40px;
     overflow-y: auto;
@@ -981,7 +1027,7 @@
     gap: 10px;
     padding: 16px 12px;
     background: var(--panel);
-    border-right: 1px solid var(--desk-line);
+    border-right: 1px solid var(--hairline);
     min-height: 0;
     overflow-y: auto;
   }

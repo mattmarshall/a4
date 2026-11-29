@@ -42,7 +42,7 @@ import {
 } from "./contract.ts";
 import { EditorSurface } from "./editor.ts";
 import { FlatView } from "./flat-view.ts";
-import { PaperView } from "./paper-view.ts";
+import { type DeskColor, PaperView } from "./paper-view.ts";
 import { PrintLayer } from "./print-layer.ts";
 import { changes, INITIAL_STATE, isPoseAttribute, reduce, type SheetAction, type SheetState } from "./state.ts";
 import { DEFAULT_FONT, SHEET_STYLE } from "./style.ts";
@@ -80,7 +80,9 @@ function cellCount(text: string, spec: PageSpec): number {
 
 const DESK_FALLBACK: readonly [number, number, number] = [0.91, 0.9, 0.87];
 
-function cssColor(value: string): readonly [number, number, number] {
+/** `--a4-desk`: a #rrggbb color, or `transparent` to show the page behind the 3D canvas. */
+function deskColor(value: string): DeskColor {
+  if (value.trim() === "transparent") return "transparent";
   const m = /^#([0-9a-f]{6})$/i.exec(value.trim());
   if (!m?.[1]) return DESK_FALLBACK;
   const n = parseInt(m[1], 16);
@@ -113,7 +115,7 @@ export class A4SheetElement extends HTMLElement {
   #fontFamily = DEFAULT_FONT;
   #fontsRequested = false;
   #resize: ResizeObserver | null = null;
-  #desk: { readonly css: string; readonly rgb: readonly [number, number, number] } | null = null;
+  #desk: { readonly css: string; readonly color: DeskColor } | null = null;
   #explainedFlat = false;
 
   constructor() {
@@ -427,11 +429,11 @@ export class A4SheetElement extends HTMLElement {
     return this.#model;
   }
 
-  /** The desk color behind the 3D paper (`--a4-desk`), parsed once per value. */
-  #deskColor(): readonly [number, number, number] {
+  /** The desk behind the 3D paper (`--a4-desk`), parsed once per value. */
+  #deskColor(): DeskColor {
     const css = getComputedStyle(this).getPropertyValue("--a4-desk");
-    if (this.#desk?.css !== css) this.#desk = { css, rgb: cssColor(css) };
-    return this.#desk.rgb;
+    if (this.#desk?.css !== css) this.#desk = { css, color: deskColor(css) };
+    return this.#desk.color;
   }
 
   #schedule() {

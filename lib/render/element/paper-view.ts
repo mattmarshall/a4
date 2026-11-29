@@ -33,12 +33,15 @@ export interface PaperViewEvents {
   orbit(view: A4ViewChange): void;
 }
 
+/** The desk behind the 3D paper: a color, or transparent over the page's own desk. */
+export type DeskColor = readonly [number, number, number] | "transparent";
+
 export interface PaperFrame {
   readonly model: PageModel;
   readonly state: SheetState;
   readonly selection: EditorSelection;
   readonly fontFamily: string;
-  readonly desk: readonly [number, number, number];
+  readonly desk: DeskColor;
 }
 
 /** The parts of a frame that the page texture depends on. */
@@ -67,15 +70,16 @@ interface Shown {
   pose: Pose | null;
   view: SheetView | null;
   zoom: number | null | undefined;
-  desk: readonly [number, number, number] | null;
+  desk: DeskColor | null;
 }
 
 const samePose = (a: Pose | null, b: Pose) =>
   a !== null && a.foldBottom === b.foldBottom && a.foldTop === b.foldTop && a.curl === b.curl;
 const sameView = (a: SheetView | null, b: SheetView) =>
   a !== null && a.tilt === b.tilt && a.turn === b.turn && a.light === b.light;
-const sameDesk = (a: readonly number[] | null, b: readonly number[]) =>
-  a !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+const sameDesk = (a: DeskColor | null, b: DeskColor) =>
+  a === b ||
+  (a !== null && a !== "transparent" && b !== "transparent" && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]);
 
 const NOTHING_SHOWN = (): Shown => ({ content: null, pose: null, view: null, zoom: undefined, desk: null });
 
@@ -182,7 +186,7 @@ export class PaperView {
       const { tilt, turn, light } = state.view;
       renderer.setView({ tilt, yaw: turn, lightAzimuth: light, lightElevation: LIGHT_ELEVATION });
       renderer.setZoom(state.zoom);
-      renderer.setDeskColor([...frame.desk]);
+      renderer.setDeskColor(frame.desk === "transparent" ? null : [...frame.desk]);
       shown.view = state.view;
       shown.zoom = state.zoom;
       shown.desk = frame.desk;

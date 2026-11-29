@@ -15,34 +15,43 @@ export const UNIFORM_OFFSETS = {
   eye: 16,
   /** vec4f: xyz is the direction toward the light. */
   lightDir: 20,
-  /** vec4f: the desk's rgb, and in a how much the shadow darkens it. */
-  desk: 24,
+  /** vec4f: how much the shadow of lifted paper (x) and the contact shadow around resting paper (y) darken the desk. */
+  shadow: 24,
   /** vec4f: the sheet's width and height in mm (xy). */
   paper: 28,
+  /** vec4f: the box on the desk where the sheet rests, x0, z0, x1, z1 in mm; x1 < x0 when it doesn't. */
+  footprint: 32,
 } as const;
 
 /** The block's size in floats. */
-export const UNIFORM_FLOATS = 32;
+export const UNIFORM_FLOATS = 36;
 
 export interface UniformInput {
   readonly viewProj: Float32Array;
   readonly eye: Vec3;
   /** Unit direction toward the light. */
   readonly light: Vec3;
-  /** How much the shadow darkens the desk, 0 to 1. */
+  /** How much the shadow of lifted paper darkens the desk, 0 to 1. */
   readonly shadow: number;
-  readonly desk: readonly [number, number, number];
+  /** How much the contact shadow around resting paper darkens the desk, 0 to 1. */
+  readonly contact: number;
   /** The sheet's width and height in mm. */
   readonly paper: { readonly w: number; readonly h: number };
+  /** Where the sheet rests on the desk (`restingFootprint`), or null. */
+  readonly footprint: readonly [number, number, number, number] | null;
 }
+
+/** A footprint the shader reads as none: x1 < x0. */
+const NO_FOOTPRINT = [1, 1, 0, 0] as const;
 
 export function packUniforms(input: UniformInput): Float32Array {
   const data = new Float32Array(UNIFORM_FLOATS);
   data.set(input.viewProj.subarray(0, 16), UNIFORM_OFFSETS.viewProj);
   data.set([...input.eye, 1], UNIFORM_OFFSETS.eye);
   data.set([...input.light, 0], UNIFORM_OFFSETS.lightDir);
-  data.set([...input.desk, input.shadow], UNIFORM_OFFSETS.desk);
+  data.set([input.shadow, input.contact, 0, 0], UNIFORM_OFFSETS.shadow);
   data.set([input.paper.w, input.paper.h, 0, 0], UNIFORM_OFFSETS.paper);
+  data.set(input.footprint ?? NO_FOOTPRINT, UNIFORM_OFFSETS.footprint);
   return data;
 }
 

@@ -11,9 +11,11 @@ import {
   CURL_DIR,
   curlLinePoint,
   deform,
+  deformAttributes,
   deformMesh,
   FLAT,
   folds,
+  restingFootprint,
   withPose,
   type Pose,
 } from "./deform.ts";
@@ -100,6 +102,22 @@ test("fully folded: the sheet covers one third and panels never pass through eac
   let closest = Infinity;
   for (const b of bottom) for (const t of top) closest = Math.min(closest, len(diff(b, t)));
   assert.ok(closest > 1, `top and bottom panels come within ${closest} mm`);
+});
+
+test("the contact shadow follows the part of the sheet resting on the desk", () => {
+  const mesh = buildMesh();
+  const flat = restingFootprint(deformAttributes(mesh, FLAT, A4));
+  assert.deepEqual(
+    flat?.map((v) => Math.round(v * 10) / 10),
+    [-PAPER_W / 2, -PAPER_H / 2, PAPER_W / 2, PAPER_H / 2],
+    "flat: the whole sheet",
+  );
+  const folded = restingFootprint(deformAttributes(mesh, POSES["full letter fold"], A4));
+  assert.ok(folded, "a folded letter still rests on its middle panel");
+  const [x0, z0, x1, z1] = folded;
+  assert.ok(Math.abs(x1 - x0 - PAPER_W) < 0.5, `full width, got ${x1 - x0}`);
+  assert.ok(z1 - z0 <= PAPER_H / 3 + 8 && z1 - z0 >= PAPER_H / 3 - 8, `one third tall, got ${z1 - z0}`);
+  assert.equal(restingFootprint(new Float32Array([0, 5, 0, 0, 1, 0, 0])), null, "nothing on the desk");
 });
 
 test("the curl only moves points past its line, and lifts the corner", () => {

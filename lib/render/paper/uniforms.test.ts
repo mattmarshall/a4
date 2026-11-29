@@ -49,18 +49,31 @@ test("packUniforms puts each value at its member's offset", () => {
     eye: [1, 2, 3],
     light: [0, 1, 0],
     shadow: 0.22,
-    desk: [0.1, 0.2, 0.3],
+    contact: 0.3,
     paper: { w: 148, h: 210 },
+    footprint: [-74, -35, 74, 35],
   });
   assert.equal(data.length, UNIFORM_FLOATS);
   assert.deepEqual([...data.subarray(0, 16)], [...viewProj]);
   assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.eye, UNIFORM_OFFSETS.eye + 4)], [1, 2, 3, 1]);
   assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.lightDir, UNIFORM_OFFSETS.lightDir + 4)], [0, 1, 0, 0]);
   assert.deepEqual(
-    [...data.subarray(UNIFORM_OFFSETS.desk, UNIFORM_OFFSETS.desk + 4)],
-    [Math.fround(0.1), Math.fround(0.2), Math.fround(0.3), Math.fround(0.22)],
+    [...data.subarray(UNIFORM_OFFSETS.shadow, UNIFORM_OFFSETS.shadow + 2)],
+    [Math.fround(0.22), Math.fround(0.3)],
   );
   assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.paper, UNIFORM_OFFSETS.paper + 2)], [148, 210]);
+  assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.footprint, UNIFORM_OFFSETS.footprint + 4)], [-74, -35, 74, 35]);
+  const none = packUniforms({
+    viewProj,
+    eye: [0, 0, 0],
+    light: [0, 1, 0],
+    shadow: 0,
+    contact: 0,
+    paper: { w: 1, h: 1 },
+    footprint: null,
+  });
+  const [x0 = 0, , x1 = 0] = none.subarray(UNIFORM_OFFSETS.footprint, UNIFORM_OFFSETS.footprint + 4);
+  assert.ok(x1 < x0, "no footprint reads as an empty box");
 });
 
 test("the light direction is a unit vector toward the light", () => {

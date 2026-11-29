@@ -1,6 +1,7 @@
 /**
  * WebGPU renderer for the paper view: a deformable sheet (A4, A5, or A6)
- * textured with the page, lit by a directional light, with a planar shadow on the desk.
+ * textured with the page, lit by a directional light, with a planar shadow on the desk
+ * and a soft contact shadow around the part of the sheet resting on it.
  * Browser-only.
  *
  * The paper is deformed on the CPU when the pose changes (deform.ts) and its
@@ -18,6 +19,7 @@ import {
   type Paper,
   type PaperMesh,
   type Pose,
+  restingFootprint,
   VERTEX_FLOATS,
 } from "./deform.ts";
 import { raycast, type PaperHit } from "./pick.ts";
@@ -25,8 +27,20 @@ import { WebGpuUnavailableError, type GpuProvider } from "./gpu.ts";
 import { PAPER_WGSL } from "./shader.ts";
 import { lightDirection, packUniforms, UNIFORM_FLOATS } from "./uniforms.ts";
 
-/** How much the paper's shadow darkens the desk. */
+/** How much the shadow of lifted paper darkens the desk. */
 const SHADOW = 0.22;
+/** How much the contact shadow around paper resting on the desk darkens it, at the paper's edge. */
+const CONTACT = 0.3;
+
+/** Depth, and a stencil that lets each desk pixel be shadowed once. */
+const DEPTH_STENCIL: GPUTextureFormat = "depth24plus-stencil8";
+
+/** Shadows blend over the desk, premultiplied, and only where no shadow is yet. */
+const SHADOW_TARGET_BLEND: GPUBlendState = {
+  color: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+  alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+};
+const SHADOW_ONCE: GPUStencilFaceState = { compare: "equal", passOp: "increment-clamp" };
 
 export interface View {
   tilt: number;
@@ -59,6 +73,7 @@ export class PaperRenderer {
   readonly #sampler: GPUSampler;
   readonly #paperPipeline: GPURenderPipeline;
   readonly #shadowPipeline: GPURenderPipeline;
+  readonly #contactPipeline: GPURenderPipeline;
   readonly #bindGroupLayout: GPUBindGroupLayout;
   #pageTexture: GPUTexture | null = null;
   #bindGroup: GPUBindGroup | null = null;
@@ -67,7 +82,10 @@ export class PaperRenderer {
   /** The vertices `#shapeBuffer` holds, for picking. */
   #shape: Float32Array;
   #view: View = { tilt: 0, yaw: 0, lightAzimuth: 225, lightElevation: 55 };
-  #desk: [number, number, number] = [0.91, 0.9, 0.87];
+  /** The desk behind the paper, or null for a transparent canvas over the page's own desk. */
+  #desk: [number, number, number] | null = [0.91, 0.9, 0.87];
+  /** Where the sheet rests on the desk, for the contact shadow. */
+  #footprint: [number, number, number, number] | null = null;
   #camera: Camera | null = null;
   #zoom: number | null = null;
   #pose: Pose = FLAT;
@@ -91,6 +109,7 @@ export class PaperRenderer {
     });
     device.queue.writeBuffer(this.#uvBuffer, 0, this.#mesh.uvs);
     this.#shape = deformAttributes(this.#mesh, FLAT, this.#paper);
+    this.#footprint = restingFootprint(this.#shape);
     this.#shapeBuffer = device.createBuffer({
       size: this.#shape.byteLength,
       usage: BUFFER.VERTEX | BUFFER.COPY_DST,
@@ -133,27 +152,30 @@ export class PaperRenderer {
       vertex: vertex("vsPaper"),
       fragment: { module, entryPoint: "fsPaper", targets: [{ format }] },
       primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
+      depthStencil: { format: DEPTH_STENCIL, depthWriteEnabled: true, depthCompare: "less" },
       multisample: { count: SAMPLES },
     });
+    const shadowDepth: GPUDepthStencilState = {
+      format: DEPTH_STENCIL,
+      depthWriteEnabled: false,
+      depthCompare: "always",
+      stencilFront: SHADOW_ONCE,
+      stencilBack: SHADOW_ONCE,
+    };
     this.#shadowPipeline = device.createRenderPipeline({
       layout: pipelineLayout,
       vertex: vertex("vsShadow"),
-      fragment: {
-        module,
-        entryPoint: "fsShadow",
-        targets: [
-          {
-            format,
-            blend: {
-              color: { srcFactor: "one", dstFactor: "one", operation: "min" },
-              alpha: { srcFactor: "one", dstFactor: "one", operation: "min" },
-            },
-          },
-        ],
-      },
+      fragment: { module, entryPoint: "fsShadow", targets: [{ format, blend: SHADOW_TARGET_BLEND }] },
       primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "always" },
+      depthStencil: shadowDepth,
+      multisample: { count: SAMPLES },
+    });
+    this.#contactPipeline = device.createRenderPipeline({
+      layout: pipelineLayout,
+      vertex: { module, entryPoint: "vsContact", buffers: [] },
+      fragment: { module, entryPoint: "fsContact", targets: [{ format, blend: SHADOW_TARGET_BLEND }] },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: shadowDepth,
       multisample: { count: SAMPLES },
     });
     this.#bindGroupLayout = layout;
@@ -164,7 +186,8 @@ export class PaperRenderer {
     const context = canvas.getContext("webgpu") as GPUCanvasContext | null;
     if (!context) throw new WebGpuUnavailableError("Couldn’t create a WebGPU canvas context.");
     const format = gpu.canvasFormat();
-    context.configure({ device, format, alphaMode: "opaque" });
+    // Premultiplied, so a transparent desk lets the page behind the canvas show through.
+    context.configure({ device, format, alphaMode: "premultiplied" });
     const renderer = new PaperRenderer(canvas, device, context, format);
     gpu.onLost(device, renderer.#markLost);
     return renderer;
@@ -206,6 +229,7 @@ export class PaperRenderer {
   setPose(pose: Pose): void {
     this.#pose = pose;
     this.#shape = deformAttributes(this.#mesh, pose, this.#paper);
+    this.#footprint = restingFootprint(this.#shape);
     this.#device.queue.writeBuffer(this.#shapeBuffer, 0, this.#shape);
   }
 
@@ -226,7 +250,8 @@ export class PaperRenderer {
     this.#zoom = pxPerMm;
   }
 
-  setDeskColor(rgb: [number, number, number]): void {
+  /** The desk's color, or null to clear to transparent over the page's own desk. */
+  setDeskColor(rgb: [number, number, number] | null): void {
     this.#desk = rgb;
   }
 
@@ -248,7 +273,7 @@ export class PaperRenderer {
     });
     this.#depth = this.#device.createTexture({
       size: [w, h],
-      format: "depth24plus",
+      format: DEPTH_STENCIL,
       sampleCount: SAMPLES,
       usage: TEXTURE.RENDER_ATTACHMENT,
     });
@@ -272,8 +297,9 @@ export class PaperRenderer {
       eye: this.#camera.eye,
       light: lightDirection(this.#view.lightAzimuth, this.#view.lightElevation),
       shadow: SHADOW,
-      desk: this.#desk,
+      contact: CONTACT,
       paper: this.#paper,
+      footprint: this.#footprint,
     });
     this.#device.queue.writeBuffer(this.#uniforms, 0, data);
 
@@ -283,7 +309,9 @@ export class PaperRenderer {
         {
           view: this.#msaa.createView(),
           resolveTarget: this.#context.getCurrentTexture().createView(),
-          clearValue: { r: this.#desk[0], g: this.#desk[1], b: this.#desk[2], a: 1 },
+          clearValue: this.#desk
+            ? { r: this.#desk[0], g: this.#desk[1], b: this.#desk[2], a: 1 }
+            : { r: 0, g: 0, b: 0, a: 0 },
           loadOp: "clear",
           storeOp: "discard",
         },
@@ -293,14 +321,20 @@ export class PaperRenderer {
         depthClearValue: 1,
         depthLoadOp: "clear",
         depthStoreOp: "discard",
+        stencilClearValue: 0,
+        stencilLoadOp: "clear",
+        stencilStoreOp: "discard",
       },
     });
+    pass.setStencilReference(0);
     pass.setBindGroup(0, this.#bindGroup);
     pass.setVertexBuffer(0, this.#uvBuffer);
     pass.setVertexBuffer(1, this.#shapeBuffer);
     pass.setIndexBuffer(this.#indexBuffer, "uint32");
     pass.setPipeline(this.#shadowPipeline);
     pass.drawIndexed(this.#mesh.indices.length);
+    pass.setPipeline(this.#contactPipeline);
+    pass.draw(6);
     pass.setPipeline(this.#paperPipeline);
     pass.drawIndexed(this.#mesh.indices.length);
     pass.end();

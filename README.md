@@ -266,7 +266,9 @@ the sheet under another tag too; each extra name gets its own subclass.
   `a4-viewchange` (`{ tilt, turn }` after a drag on the desk), and
   `a4-posechange` (the pose after `fold()`).
 - **Styling hooks**: `--a4-font`, `--a4-desk`, `--a4-3d-height`,
-  `--a4-radius`, and `--a4-shadow`.
+  `--a4-radius`, and `--a4-shadow`. `--a4-desk` is a `#rrggbb` color behind
+  the 3D sheet, or `transparent` to show the page under it, as the workbench
+  does over its desk; the sheet's shadows fall on either.
 - **Print**: each element prints as one true-size page of its paper (A4, A5,
   or A6) of plain black text at the preset's cell size and margins, whatever
   its rendering or pose. Each sheet asks for the named page of its size

@@ -7,6 +7,31 @@ import { PALETTE } from "../palette.ts";
 
 export const DEFAULT_FONT = '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace';
 
+/**
+ * A sheet lying on a desk, lit from the upper left as the 3D light is: a tight
+ * contact shadow at its edge, and a softer one falling down and to the right.
+ */
+const PAPER_SHADOW = [
+  "0 0 0 0.5px rgb(0 0 0 / 0.05)",
+  "0.5px 1px 1px rgb(0 0 0 / 0.12)",
+  "1px 2px 4px -1px rgb(0 0 0 / 0.12)",
+  "3px 9px 16px -6px rgb(0 0 0 / 0.16)",
+  "6px 22px 44px -16px rgb(0 0 0 / 0.24)",
+].join(", ");
+
+/**
+ * The paper's tooth, tiled over the flat sheet as faint shading: an SVG noise
+ * pattern, so no image loads.
+ */
+const GRAIN_SVG = [
+  "<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'>",
+  "<filter id='t'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/>",
+  "<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.08 0 0 0 -0.02'/></filter>",
+  "<rect width='100%' height='100%' filter='url(#t)'/></svg>",
+].join("");
+
+const PAPER_GRAIN = `url("data:image/svg+xml,${encodeURIComponent(GRAIN_SVG)}")`;
+
 export const SHEET_STYLE = /* css */ `
 :host {
   display: block;
@@ -33,13 +58,22 @@ export const SHEET_STYLE = /* css */ `
   pointer-events: none;
 }
 .stage[data-render="3d"] .page,
-.stage[data-render="3d"] .paper { display: none; }
+.stage[data-render="3d"] .paper,
+.stage[data-render="3d"] .grain { display: none; }
 .paper {
   position: absolute;
   left: 0;
   top: 0;
   background: ${PALETTE.paper};
-  box-shadow: var(--a4-shadow, 0 1px 2px #0000000f, 0 8px 28px #0000001c);
+  box-shadow: var(--a4-shadow, ${PAPER_SHADOW});
+}
+.grain {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  background-image: ${PAPER_GRAIN};
+  background-size: 180px 180px;
 }
 .page { position: absolute; left: 0; top: 0; display: block; }
 .input {

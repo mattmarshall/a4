@@ -241,3 +241,29 @@ export function deformAttributes(mesh: PaperMesh, pose: Pose, paper: Paper): Flo
   }
   return out;
 }
+
+/** How high above the desk, in mm, a vertex still counts as resting on it. */
+const RESTING_MM = 0.6;
+
+/**
+ * The part of the sheet that rests on the desk, as the box `[x0, z0, x1, z1]`
+ * in mm around the vertices of `shape` (from `deformAttributes`) lying within
+ * 0.6 mm of it: the whole sheet when flat, one panel when letter-folded. The
+ * contact shadow follows it. `null` when no vertex touches the desk.
+ */
+export function restingFootprint(shape: Float32Array): [number, number, number, number] | null {
+  let x0 = Number.POSITIVE_INFINITY;
+  let z0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let z1 = Number.NEGATIVE_INFINITY;
+  for (let o = 0; o + 2 < shape.length; o += VERTEX_FLOATS) {
+    if ((shape[o + 1] ?? 0) > RESTING_MM) continue;
+    const x = shape[o] ?? 0;
+    const z = shape[o + 2] ?? 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  return x0 <= x1 ? [x0, z0, x1, z1] : null;
+}

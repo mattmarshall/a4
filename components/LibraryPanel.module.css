@@ -26,14 +26,15 @@
     color: var(--faint);
   }
 
+  /* The search field: a quiet well in the panel's own colors, in either theme. */
   .input {
     width: 100%;
     height: 30px;
     padding: 0 9px;
     border-radius: var(--radius-7);
-    border: 1px solid var(--border);
-    background: var(--paper);
-    color: var(--ink);
+    border: 1px solid var(--hairline);
+    background: var(--wash);
+    color: var(--text);
     font: inherit;
     font-size: var(--text-13);
   }
