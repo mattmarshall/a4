@@ -147,6 +147,16 @@ export function setSettingsStorage(kv: KeyValue): void {
   memory.clear();
 }
 
+/**
+ * Back to the browser's storage. The Letters demo kept settings in memory;
+ * calling this when it closes means a page that reads settings before its own
+ * workspace exists never reads the demo's.
+ */
+export function resetSettingsStorage(): void {
+  storage = null;
+  memory.clear();
+}
+
 function store(): KeyValue {
   storage ??= browserKeyValue();
   return storage;

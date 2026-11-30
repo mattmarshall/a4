@@ -262,6 +262,25 @@
     justify-self: start;
   }
 
+  /* The Letters demo's way in, under Open folder…: a quiet link, not a button. */
+  .tryDemo {
+    justify-self: start;
+    padding: 2px 4px;
+    font-size: var(--text-12-5);
+    color: var(--accent);
+    text-decoration: none;
+    border-radius: var(--radius-6);
+  }
+
+  .tryDemo:hover {
+    text-decoration: underline;
+  }
+
+  .tryDemo:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
   .note {
     margin: 0;
     font-size: var(--text-12);

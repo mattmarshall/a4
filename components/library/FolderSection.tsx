@@ -12,6 +12,7 @@ import { compareLetterNames, type Letter, LETTERS_DIR, LetterState, type StackRe
 import type { FolderSnapshot, Slot } from "@/lib/workspace";
 import { ENGLISH, formatByteLimit } from "../analysis-copy";
 import { LETTER_STATE_LABEL, OUTCOME_WORD, stackProblems, stackUse } from "../desk-copy";
+import { DEMO_COPY, DEMO_PATH } from "../demo-copy";
 import styles from "../LibraryPanel.module.css";
 import { MenuItem, RowMenu } from "../Menu";
 import { formatSize, otherSlot, type Placement, relativeTime, slotOf } from "./shared";
@@ -27,6 +28,8 @@ export interface FolderActions {
   createLetter(): Promise<string | null>;
   /** Open a letter, beside the one before it in Compare. */
   openLetter(ref: PageRef): void;
+  /** Show what the next session receives from the folder (Next session…). */
+  showNextSession(): void;
   /** Write the page "Save to folder…" was chosen for to `path`. */
   saveTo(path: string): Promise<string | null>;
   cancelSave(): void;
@@ -266,6 +269,15 @@ function StackGroup({
   );
 }
 
+/** The Letters demo, from a plain link: it loads as its own page, apart from this workbench. */
+function TryTheDemo() {
+  return (
+    <a className={styles.tryDemo} href={DEMO_PATH} title={DEMO_COPY.tryItHint}>
+      {DEMO_COPY.tryIt} →
+    </a>
+  );
+}
+
 export function FolderSection({
   folder,
   query,
@@ -274,6 +286,7 @@ export function FolderSection({
   onOpen,
   onDuplicate,
   actions,
+  demo = null,
 }: {
   folder: FolderSnapshot;
   query: string;
@@ -282,6 +295,8 @@ export function FolderSection({
   onOpen: (ref: PageRef, slot: Slot) => void;
   onDuplicate: (ref: PageRef) => void;
   actions: FolderActions;
+  /** In the Letters demo: Start over in place of Close, and no folder picker. */
+  demo?: { onStartOver: () => void } | null;
 }) {
   const [creating, setCreating] = useState(false);
   const [showOther, setShowOther] = useState(false);
@@ -311,10 +326,23 @@ export function FolderSection({
     <FileRow key={f.path} file={f} placement={placement} onOpen={onOpen} onDuplicate={onDuplicate} />
   );
 
+  // The demo's folder is its sample, in memory: never a picker, a reconnect, or Forget.
+  if (demo && state.status !== "connected") {
+    return (
+      <section className={styles.folder} aria-label="Folder">
+        <p className={styles.note}>{DEMO_COPY.opening}</p>
+        <button type="button" className={`btn btn-outline ${styles.folderOpen}`} onClick={demo.onStartOver}>
+          {DEMO_COPY.startOver}
+        </button>
+      </section>
+    );
+  }
+
   if (state.status === "unsupported") {
     return (
       <section className={styles.folder} aria-label="Folder">
         <p className={styles.note}>Opening a folder needs Chrome or Edge. Your pages here work as before.</p>
+        <TryTheDemo />
       </section>
     );
   }
@@ -330,6 +358,7 @@ export function FolderSection({
         >
           Open folder…
         </button>
+        <TryTheDemo />
       </section>
     );
   }
@@ -400,14 +429,20 @@ export function FolderSection({
               + New letter
             </button>
           )}
-          <button
-            type="button"
-            className="btn"
-            onClick={actions.close}
-            title="Save open files and close the folder. Open it again with Open folder…"
-          >
-            Close
-          </button>
+          {demo ? (
+            <button type="button" className="btn" onClick={demo.onStartOver} title={DEMO_COPY.startOverHint}>
+              {DEMO_COPY.startOver}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              onClick={actions.close}
+              title="Save open files and close the folder. Open it again with Open folder…"
+            >
+              Close
+            </button>
+          )}
         </span>
       </div>
 
@@ -452,15 +487,26 @@ export function FolderSection({
         <>
           <div className={styles.groupHead}>
             <h3 className={`${styles.group} eyebrow`}>Letters</h3>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void newLetter()}
-              title="Start a handoff letter in .agents/letters/"
-            >
-              + New letter
-            </button>
+            <span className={styles.folderTools}>
+              <button
+                type="button"
+                className="btn"
+                onClick={actions.showNextSession}
+                title="What the next session receives: the newest accepted letter, as a4 letters --latest prints it"
+              >
+                Next session…
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void newLetter()}
+                title="Start a handoff letter in .agents/letters/"
+              >
+                + New letter
+              </button>
+            </span>
           </div>
+
           <ul className={styles.list}>
             {letters.map((f) => (
               <LetterRow

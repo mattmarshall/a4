@@ -93,3 +93,40 @@ export function stackProblems(stack: StackReport): string[] {
 export function sealedNotice(verdict: SealVerdict, label: string | null): string {
   return `Sealed: ${verdict} “${label ?? "the letter"}”.`;
 }
+
+/** What Postmark… says: a postmark's fields, and what it means. */
+export const POSTMARK_WORDS = {
+  meaning:
+    "A postmark records who read this letter and what they decided, for these exact bytes. It doesn’t make the letter true.",
+  verdict: "Verdict",
+  signer: "Signed by",
+  reason: "Reason",
+  sealed: "Sealed",
+  digest: "Digest",
+  digestSealed: "Digest when sealed",
+  digestNow: "Digest now",
+  parent: "Parent",
+  unreadable: "The postmark can’t be read, so the seal can’t be checked.",
+  draft: "This letter has no postmark yet: it’s a draft.",
+  letterUnreadable: "can’t be read",
+} as const;
+
+/** A postmark's time, to the minute, in UTC: "2026-11-30 09:30 UTC". */
+export function sealedAtUtc(ms: number): string {
+  const iso = new Date(ms).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/** A postmark's parent: the earlier letter's file name, or why there's none to name. */
+export function postmarkParent(parentDigest: string, parentName: string | null): string {
+  if (!parentDigest) return "None: no letter was accepted before it";
+  return parentName ?? "A letter that isn’t in this folder";
+}
+
+/** What Next session… says. */
+export const NEXT_SESSION_WORDS = {
+  title: "What the next session receives",
+  meaning:
+    "The newest accepted letter whose seal is intact, then a note for each letter returned since: exactly what a4 letters --latest prints. Drafts and broken seals are never delivered.",
+  none: "Nothing would be delivered yet: no letter is accepted with its seal intact.",
+} as const;

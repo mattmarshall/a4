@@ -12,6 +12,8 @@ reads as narrative or as fragments.
   also served in the app at `/why`
 - Platform proposal (A4 as paper for agents, and Letters):
   [docs/platform.md](docs/platform.md)
+- Letters demo: https://a4.marsh.build/demo/letters, a sample repository in
+  your browser, with nothing saved (see "Letters")
 - Requirements: [openspec/](openspec/) (spec-driven, see below)
 
 ## Quick start
@@ -804,6 +806,20 @@ the end of a session, a person reads it and seals it, in A4 or in a review
 system the mailroom serves, and the next session starts from the newest
 accepted letter.
 
+- **The Letters demo:**
+  - `/demo/letters` opens a sample repository, `sample-service`, with four
+    letters on one task: one returned with a reason, one whose seal broke
+    when it was edited after it was accepted, one accepted, and a draft
+    waiting for review. Its letters are dated from your visit.
+  - The draft opens beside the accepted letter, in Compare. Seal it, then
+    open **Postmark…** and **Next session…**. A banner tracks the four steps.
+  - It runs in memory. It reads and writes no folder on your device, stores
+    nothing in the browser, sends nothing, and leaves your own pages, folder,
+    and settings as they were. Reload, or **Start over**, to begin again;
+    **Leave the demo** returns to your own pages.
+  - **Try the Letters demo**, under Open folder… in the Pages panel, opens it
+    whenever no folder is open, in any browser.
+
 - **Where they live:**
   - A letter is a `.md` file directly in a repository's `.agents/letters/`
     folder.
@@ -843,6 +859,15 @@ accepted letter.
   - Accepting plays the letter fold in 3D.
   - A sealed letter opens read-only, with a chip giving its verdict, signer,
     and time.
+  - **Postmark…**, beside that chip, shows the whole postmark: the verdict,
+    signer, reason, and time (UTC), the digest, and the parent letter by name
+    when it's in the folder. For a broken seal, it shows the digest when sealed
+    beside the digest now, or says the postmark can't be read. It changes
+    nothing.
+  - **Next session…**, in the Letters group, shows what the next session
+    receives: exactly the text `a4 letters --latest` prints for the folder,
+    since both come from one function in `lib/desk`. With nothing to deliver,
+    it says so.
   - A seal records that you read the letter and accepted or returned it. It
     doesn't make the letter true, and it isn't a signature: the name
     identifies you but doesn't authenticate you.
@@ -1468,7 +1493,8 @@ zone to be on the deploying Cloudflare account.
 
 `.github/workflows/deploy.yml` runs test, typecheck, and build on every push
 and pull request. On pushes to `main` (or a manual run on `main`), it then runs
-`pnpm run deploy` and smoke-tests `/`, `/why`, and a 404 on the live site.
+`pnpm run deploy` and smoke-tests `/`, `/why`, `/demo/letters`, and a 404 on
+the live site.
 
 The deploy job needs two repository secrets:
 

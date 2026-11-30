@@ -8,7 +8,7 @@ import { pageNameCodec, parsePageName } from "../store/names.ts";
 import { filePathCodec, parseFilePath } from "../store/refs.ts";
 import { FolderAccess } from "./access.ts";
 import { FOLDER_KEY, FolderRegistry } from "./registry.ts";
-import { browserFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
+import { browserFixture, memoryFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
 
 let ids = 0;
 const nextId = () => `folder${++ids}`;
@@ -165,6 +165,7 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());
 
 test("browser: when the browser asks again: reconnect, then granted or still waiting", async () => {
   const fixture = browserFixture();

@@ -10,6 +10,7 @@
  *   models                    page, platform, persist, analysis, tensor
  *   render                    page, analysis, tensor
  *   workspace                 persist, archive, page, platform, and model errors
+ *   demo                      content, desk, persist, platform, page (the Letters demo)
  *
  * Components and pages import a folder only through its index.ts. Tests and
  * testing helpers may reach anywhere. Change a rule in the change that needs
@@ -137,6 +138,11 @@ module.exports = {
       "desk",
       ["page", "analysis", "persist", "platform", "gen", "tensor"],
       "The headless desk judges pages and lints context files without a browser: the page, the analysis, and the folder walk.",
+    ),
+    layer(
+      "demo",
+      ["content", "desk", "persist", "platform", "page"],
+      "The Letters demo seeds its sample text through the desk into a memory folder, on a platform held in memory.",
     ),
     {
       name: "cli-copy-only",

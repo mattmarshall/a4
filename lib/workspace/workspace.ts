@@ -44,10 +44,14 @@ import { copyNameFor, fileRef, libraryRef, sameRef, type FilePath, type PageRef 
 import { sameConnection, type ServedConnection } from "../persist/store/served.ts";
 import {
   isLetterPath,
+  latestText,
   letterPathAt,
   type Postmark,
   PostmarkExistsError,
   postmarkPath,
+  type PostmarkView,
+  postmarkView,
+  readLetters,
   readSealedLetter,
   sealLetter,
   type SealOptions,
@@ -178,6 +182,9 @@ export class Workspace<H> {
   constructor(options: WorkspaceOptions<H>) {
     this.#options = options;
     this.#platform = options.platform;
+    // Before the first snapshot reads a setting: a platform held in memory
+    // (the Letters demo) must never fall back to the browser's local storage.
+    setSettingsStorage(options.platform.keyValue);
     const publish = () => this.#publish();
     this.#slots = { a: new SlotController("a", publish), b: new SlotController("b", publish) };
     this.#snapshot = this.#build();
@@ -1191,6 +1198,32 @@ export class Workspace<H> {
       }
       await refresh();
       return postmark;
+    });
+  }
+
+  /**
+   * What the next session receives from the open folder, exactly as `a4
+   * letters --latest` prints it, or null when nothing would be delivered.
+   * Reads only.
+   */
+  nextSession(): Promise<Result<string | null>> {
+    return attempt(async () => {
+      const folder = this.#connected();
+      if (!folder) throw new Error("Open a folder first.");
+      return latestText(await readLetters(folder.fs));
+    });
+  }
+
+  /**
+   * The postmark of the letter at `path` in the open folder, for Postmark…:
+   * with the digest of the letter's bytes now and its parent letter's path.
+   * Null for a draft. Reads only.
+   */
+  postmarkOf(path: FilePath): Promise<Result<PostmarkView | null>> {
+    return attempt(async () => {
+      const folder = this.#connected();
+      if (!folder) throw new Error("Open a folder first.");
+      return postmarkView(await readLetters(folder.fs), path);
     });
   }
 

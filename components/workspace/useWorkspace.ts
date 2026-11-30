@@ -3,16 +3,17 @@
 /**
  * React adapters for the workspace (lib/workspace/workspace.ts).
  *
- * - `useWorkspace()`: the tab's workspace and its snapshot, through
- *   `useSyncExternalStore`. While prerendering and before the first client
- *   render, the snapshot is the starting one.
+ * - `useWorkspace()`: the tab's workspace (or the one given, the Letters
+ *   demo's) and its snapshot, through `useSyncExternalStore`. While
+ *   prerendering and before the first client render, the snapshot is the
+ *   starting one.
  * - `useNotices()`: workspace notices as toasts, in English.
  * - `useWorkspaceApi()`: the commands the Workbench calls, with failures
  *   reported as toasts.
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { LibrarySource, PageName, PageRef, ServedConnection, TrashId } from "@/lib/persist";
+import type { FilePath, LibrarySource, PageName, PageRef, ServedConnection, TrashId } from "@/lib/persist";
 import {
   EMPTY_SLOT,
   describeError,
@@ -23,7 +24,7 @@ import {
   type WorkspaceSnapshot,
   type Result,
 } from "@/lib/workspace";
-import type { SealVerdict } from "@/lib/desk";
+import type { PostmarkView, SealVerdict } from "@/lib/desk";
 import { acquireWorkspace, releaseWorkspace, type BrowserWorkspace } from "./browser-workspace";
 import { folderPicker, libraryActions } from "../library-copy";
 import { connectFailed, servedActions } from "../served-copy";
@@ -43,23 +44,45 @@ const STARTING: WorkspaceSnapshot = {
 
 const noop = () => () => {};
 
-function useWorkspace(): { workspace: BrowserWorkspace | null; snapshot: WorkspaceSnapshot } {
-  const [workspace, setWorkspace] = useState<BrowserWorkspace | null>(null);
+/**
+ * A workspace the Workbench can drive: the tab's (folders from the picker) or
+ * the Letters demo's (a memory folder). Only opening a picked folder depends
+ * on the folder's handle type, and only the tab's workspace does that.
+ */
+export type AnyWorkspace = Omit<BrowserWorkspace, "openFolder">;
+
+/** What a read-only command found, or the message saying why it couldn't read. */
+export type Readout<T> = { readonly value: T; readonly error: null } | { readonly value: null; readonly error: string };
+
+async function readout<T>(pending: Promise<Result<T>>): Promise<Readout<T>> {
+  const result = await pending;
+  return result.ok ? { value: result.value, error: null } : { value: null, error: describeError(result.error) };
+}
+
+function useWorkspace(provided: AnyWorkspace | null): {
+  workspace: AnyWorkspace | null;
+  /** The tab's own workspace, which opens picked folders; null when one was given. */
+  browser: BrowserWorkspace | null;
+  snapshot: WorkspaceSnapshot;
+} {
+  const [own, setOwn] = useState<BrowserWorkspace | null>(null);
   useEffect(() => {
+    if (provided) return;
     const acquired = acquireWorkspace();
-    setWorkspace(acquired);
+    setOwn(acquired);
     return () => releaseWorkspace(acquired);
-  }, []);
+  }, [provided]);
+  const workspace = provided ?? own;
   const snapshot = useSyncExternalStore(
     workspace?.subscribe ?? noop,
     workspace?.getSnapshot ?? (() => STARTING),
     () => STARTING,
   );
-  return { workspace, snapshot };
+  return { workspace, browser: provided ? null : own, snapshot };
 }
 
 /** Show workspace notices as toasts. */
-function useNotices(workspace: BrowserWorkspace | null, notify: Notify): void {
+function useNotices(workspace: AnyWorkspace | null, notify: Notify): void {
   useEffect(() => {
     if (!workspace) return;
     return workspace.subscribeNotices((notice) => {
@@ -70,7 +93,7 @@ function useNotices(workspace: BrowserWorkspace | null, notify: Notify): void {
 }
 
 /** Save when the tab is hidden or closing; check the folder when it comes back. */
-function useTabLifecycle(workspace: BrowserWorkspace | null): void {
+function useTabLifecycle(workspace: AnyWorkspace | null): void {
   useEffect(() => {
     if (!workspace) return;
     const onVisibility = () => {
@@ -92,21 +115,21 @@ function errorName(error: unknown): string | undefined {
 }
 
 /** The workspace's state and commands for the Workbench, with failures reported through `notify`. */
-export function useWorkspaceApi(notify: Notify) {
-  const { workspace, snapshot } = useWorkspace();
+export function useWorkspaceApi(notify: Notify, provided: AnyWorkspace | null = null) {
+  const { workspace, browser, snapshot } = useWorkspace(provided);
   useNotices(workspace, notify);
   useTabLifecycle(workspace);
   const ws = workspace;
 
   const run = useCallback(
-    <T>(what: string, command: (w: BrowserWorkspace) => Promise<Result<T>>) =>
+    <T>(what: string, command: (w: AnyWorkspace) => Promise<Result<T>>) =>
       ws ? reportResult(command(ws), notify, what) : Promise.resolve(undefined),
     [ws, notify],
   );
 
   /** A command whose failure the caller shows inline: the message, or null on success. */
   const inline = useCallback(
-    async <T>(command: (w: BrowserWorkspace) => Promise<Result<T>>) => {
+    async <T>(command: (w: AnyWorkspace) => Promise<Result<T>>) => {
       if (!ws) return NOT_READY;
       const result = await command(ws);
       return result.ok ? null : describeError(result.error);
@@ -116,7 +139,7 @@ export function useWorkspaceApi(notify: Notify) {
 
   /** Ask for a folder, and open it (replacing the open one). */
   const openFolder = useCallback(async () => {
-    if (!ws) return;
+    if (!browser) return;
     const picker = window.showDirectoryPicker;
     if (!picker) return;
     let handle: FileSystemDirectoryHandle;
@@ -134,9 +157,9 @@ export function useWorkspaceApi(notify: Notify) {
       notify(folderPicker.pickFailed(describeError(error)), "warn");
       return;
     }
-    const result = await ws.openFolder(handle);
+    const result = await browser.openFolder(handle);
     if (!result.ok) notify(folderPicker.openFailed(describeError(result.error)), "warn");
-  }, [ws, notify]);
+  }, [browser, notify]);
 
   // Commands keep their identity while the workspace and `notify` do, so effects can depend on them.
   const commands = useMemo(
@@ -192,6 +215,12 @@ export function useWorkspaceApi(notify: Notify) {
         return outcome.connected ? null : connectFailed(outcome.reason, outcome.message, window.location.origin);
       },
       disconnectServed: () => run(servedActions.disconnect, (w) => w.disconnectServed()),
+      /** What the next session receives from the open folder (`a4 letters --latest`), or null. Reads only. */
+      nextSession: (): Promise<Readout<string | null>> =>
+        ws ? readout(ws.nextSession()) : Promise.resolve({ value: null, error: NOT_READY }),
+      /** A letter's postmark, its digest now, and its parent's path, for Postmark…. Reads only. */
+      postmarkOf: (path: FilePath): Promise<Readout<PostmarkView | null>> =>
+        ws ? readout(ws.postmarkOf(path)) : Promise.resolve({ value: null, error: NOT_READY }),
       /** A sealed letter's exact bytes and postmark, for a share link; null for any other page. */
       letterForShare: async (slot: Slot) => {
         if (!ws) return null;

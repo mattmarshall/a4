@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileGroup, isContextFile, isLetterPath, PAGE_ROWS, scanFolder, stackOfPath } from "./scan.ts";
-import { browserFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
+import { browserFixture, memoryFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
 
 const lines = (n: number) =>
   `${Array.from({ length: n }, (_, i) => `Line ${i + 1} of the agent context.`).join("\n")}\n`;
@@ -126,6 +126,7 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());
 
 test("stacks: .md files directly in a named stack folder are its pages, grouped after letters", () => {
   assert.equal(stackOfPath(".agents/stacks/auth/01-charter.md"), "auth");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type FolderFs, isFsError } from "./fs.ts";
-import { browserFixture, type FolderFixture, nodeFixture, type TestFolder } from "./testing/fixtures.ts";
+import { browserFixture, type FolderFixture, memoryFixture, nodeFixture, type TestFolder } from "./testing/fixtures.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -51,3 +51,4 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());

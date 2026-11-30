@@ -6,6 +6,11 @@ import { MemoryKeyValue } from "./key-value.ts";
 import { noLocks } from "./locks.ts";
 import { randomId } from "./random-id.ts";
 import { ChannelHub, fakePlatform, FakeTabs } from "./testing/fakes.ts";
+import { MemoryFolder, memoryFolderSource } from "../persist/folder/fs-memory.ts";
+import { readSetting, SETTINGS, writeSetting } from "../persist/settings.ts";
+import { fileRef, parseFilePath } from "../persist/store/refs.ts";
+import { Workspace } from "../workspace/workspace.ts";
+import { memoryPlatform } from "./memory.ts";
 
 test("random ids are 16 hex characters, and differ", () => {
   const a = randomId();
@@ -54,4 +59,53 @@ test("memory adapters store what they're given", async () => {
   const handles = new MemoryHandleStore();
   assert.equal(await handles.get("missing"), null);
   assert.equal(await noLocks.request("a", async () => 7), 7);
+});
+
+/** Globals the memory platform must never touch: browser storage, and messages to other tabs. */
+const TRAPPED = ["localStorage", "sessionStorage", "indexedDB", "navigator", "BroadcastChannel"] as const;
+
+test("a workspace on the memory platform touches no browser storage and no other tab", async () => {
+  const touched: string[] = [];
+  const saved = TRAPPED.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  for (const name of TRAPPED) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      get() {
+        touched.push(name);
+        throw new Error(`${name} was touched`);
+      },
+    });
+  }
+  try {
+    const platform = memoryPlatform();
+    const workspace = new Workspace({
+      platform,
+      folders: { source: memoryFolderSource, handles: new MemoryHandleStore<MemoryFolder>() },
+      welcomeText: "Welcome to A4",
+      skipMigration: [],
+    });
+    const started = await workspace.start();
+    assert.ok(started.ok, "the workspace starts");
+    assert.equal(workspace.getSnapshot().storage?.kind, "memory", "the library is held in memory");
+    assert.ok((await workspace.createPage("Brief", "Purpose: test.\n")).ok);
+    writeSetting(SETTINGS.mode, "compare");
+    assert.equal(readSetting(SETTINGS.mode), "compare", "settings are kept, in memory");
+    const folder = new MemoryFolder("sample-service");
+    folder.put(".agents/letters/2026-12-01-0900-letter.md", "HANDOFF · test\n");
+    assert.ok((await workspace.openFolder(folder)).ok, "a memory folder opens");
+    const letter = parseFilePath(".agents/letters/2026-12-01-0900-letter.md");
+    assert.ok(letter);
+    assert.ok((await workspace.open("a", fileRef(letter))).ok);
+    const sealed = await workspace.sealLetter("a", { verdict: "accepted", signer: "Dana" });
+    assert.ok(sealed.ok, "a letter seals");
+    assert.ok(folder.file(".agents/letters/2026-12-01-0900-letter.md.postmark.json"), "the postmark is in memory");
+    assert.ok(platform.keyValue.keys().length > 0, "settings and drafts went to the platform's memory");
+    await workspace.dispose();
+  } finally {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete (globalThis as Record<string, unknown>)[name];
+    }
+  }
+  assert.deepEqual(touched, [], "no browser storage or messaging API was touched");
 });

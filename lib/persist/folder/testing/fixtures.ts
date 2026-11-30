@@ -1,7 +1,7 @@
 /**
- * The same folder tests on both FolderFs adapters: the File System Access
- * adapter over the in-memory fake (`fake-opfs.ts`), and the node:fs adapter
- * over a real temporary directory.
+ * The same folder tests on every FolderFs adapter: the File System Access
+ * adapter over the in-memory fake (`fake-opfs.ts`), the node:fs adapter over
+ * a real temporary directory, and the Letters demo's memory adapter.
  */
 
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { asDirectoryHandle, FakeDirectoryHandle, FakeVolume } from "../../store/testing/fake-opfs.ts";
 import { browserFolderSource } from "../fs-browser.ts";
+import { MemoryFolder, memoryFolderSource } from "../fs-memory.ts";
 import { nodeFolderSource } from "../fs-node.ts";
 import type { FolderSource } from "../fs.ts";
 
@@ -25,7 +26,7 @@ export interface TestFolder<H> {
 }
 
 export interface FolderFixture<H> {
-  readonly label: "browser" | "node";
+  readonly label: "browser" | "node" | "memory";
   readonly source: FolderSource<H>;
   /** A new folder named `name` holding `files`. */
   folder(name: string, files?: Record<string, string | Uint8Array>): Promise<TestFolder<H>>;
@@ -98,5 +99,28 @@ export async function nodeFixture(): Promise<FolderFixture<string>> {
       for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 15));
     },
     dispose: () => rm(base, { recursive: true, force: true }),
+  };
+}
+
+export async function memoryFixture(clock?: () => number): Promise<FolderFixture<MemoryFolder>> {
+  return {
+    label: "memory",
+    source: memoryFolderSource,
+    volume: null,
+    async folder(name, files = {}) {
+      const root = new MemoryFolder(name, clock ? { clock: { now: clock } } : {});
+      for (const [path, content] of Object.entries(files)) root.put(path, content);
+      return {
+        handle: root,
+        put: async (path, content) => {
+          root.put(path, content);
+        },
+        text: async (path) => root.text(path),
+        writes: (path) => root.writes(path),
+        remove: async () => root.remove(),
+      };
+    },
+    idle: async () => {},
+    dispose: async () => {},
   };
 }

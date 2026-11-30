@@ -10,7 +10,7 @@ import { toJsonString } from "@bufbuild/protobuf";
 import { BROKEN_SEAL_REASON, LETTER_STATE_LABEL } from "../components/desk-copy.ts";
 import {
   deskPage,
-  latestDelivery,
+  latestText,
   LETTERS_DIR,
   letterList,
   LetterListSchema,
@@ -46,22 +46,6 @@ function lettersText(letters: readonly ReadLetter[]): string {
       `${state.padEnd(width(0))}  ${fit.padStart(width(1))}  ${name}${note ? `  ${note}` : ""}`.trimEnd(),
     )
     .join("\n")}\n`;
-}
-
-/**
- * What `a4 letters --latest` prints: the newest accepted letter's exact text,
- * then a note for each letter returned since; null when nothing can be delivered.
- */
-export function latestText(letters: readonly ReadLetter[]): string | null {
-  const delivery = latestDelivery(letters);
-  if (!delivery) return null;
-  let out = delivery.text;
-  if (delivery.returnedSince.length > 0) {
-    if (!out.endsWith("\n")) out += "\n";
-    out += "\n---\n";
-    for (const l of delivery.returnedSince) out += `Returned: ${nameOf(l)}: ${l.letter.postmark?.reason ?? ""}\n`;
-  }
-  return out;
 }
 
 /** The folder a command names, checked: it must exist and be a folder. */

@@ -267,6 +267,11 @@ export default function WhyPage() {
           <li>Keep system prompts and agent charters to one page.</li>
           <li>Have long-running agents hand off by compacting into a page, not a log.</li>
           <li>
+            End each agent session with a one-page letter that a person reads and seals, and start the next session from
+            it. {/* A plain link: the demo loads as its own page, apart from your workbench. */}
+            <a href="/demo/letters">Try the Letters demo</a>, in your browser with nothing saved.
+          </li>
+          <li>
             Budget context files like <code>AGENTS.md</code> at “fits on one A4” and review them like code.
           </li>
           <li>Shape tool outputs so a typical response fits a page.</li>

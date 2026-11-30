@@ -496,6 +496,93 @@
     margin-top: 4px;
   }
 
+  /* The Letters demo's banner: what it is, the loop's four steps, and its
+     actions. It starts below the desk's floating tools (Seal…, Fold, Pose…),
+     which sit over the desk's top left. */
+  .demo-banner {
+    display: grid;
+    gap: 6px;
+    width: fit-content;
+    max-width: min(640px, calc(100% - 24px));
+    margin: 48px auto 0;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-10);
+    background: var(--panel);
+    font-size: var(--text-12-5);
+  }
+
+  .demo-banner p {
+    margin: 0;
+  }
+
+  .demo-banner-title {
+    font-weight: 600;
+  }
+
+  .demo-banner-note {
+    color: var(--muted);
+  }
+
+  .demo-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: demo-step;
+  }
+
+  .demo-steps li {
+    counter-increment: demo-step;
+    color: var(--muted);
+  }
+
+  .demo-steps li::before {
+    content: counter(demo-step) ". ";
+    font-family: var(--font-mono);
+  }
+
+  .demo-steps li[aria-current="step"] {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .demo-steps li[data-done] {
+    color: var(--ok);
+  }
+
+  .demo-steps li[data-done]::before {
+    content: "✓ ";
+  }
+
+  .demo-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  /* The Letters demo's page while its workspace opens. */
+  .demo-opening {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    color: var(--muted);
+    font-size: var(--text-13);
+  }
+
+  /* Text for screen readers only. */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .focus-bar {
     position: absolute;
     top: 10px;

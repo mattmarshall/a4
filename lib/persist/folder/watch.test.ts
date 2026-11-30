@@ -10,7 +10,7 @@ import { pageNameCodec, parsePageName } from "../store/names.ts";
 import { fileCopyName, filePathCodec, parseFilePath, type FilePath } from "../store/refs.ts";
 import { FolderAccess } from "./access.ts";
 import { FolderRegistry } from "./registry.ts";
-import { browserFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
+import { browserFixture, memoryFixture, nodeFixture, type FolderFixture } from "./testing/fixtures.ts";
 import { FileWatcher } from "./watch.ts";
 
 /** Wait (real time, up to 5 s) until `check` holds: the node adapter's writes take real time. */
@@ -157,3 +157,4 @@ function suite<H>(label: string, makeFixture: (clock: () => number) => Promise<F
 
 suite("browser", async (clock) => browserFixture(clock));
 suite("node", () => nodeFixture());
+suite("memory", async (clock) => memoryFixture(clock));

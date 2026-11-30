@@ -4,6 +4,7 @@ import { ANALYSIS_TEXTS } from "../analysis/testing/texts.ts";
 import { PaperSize } from "../gen/a4/v1/sheet_pb.js";
 import {
   browserFixture,
+  memoryFixture,
   nodeFixture,
   type FolderFixture,
   type TestFolder,
@@ -13,6 +14,7 @@ import {
   BrokenSeal,
   isLetterPath,
   latestDelivery,
+  latestText,
   letterDigest,
   LetterState,
   LetterVerdict,
@@ -271,10 +273,34 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
       );
     });
   });
+
+  test(`${label}: the delivered text is the accepted letter's, then a note for each letter returned since`, async () => {
+    await inFolder({ [A]: fits, [B]: `${fits}\nB.\n` }, async (fs) => {
+      assert.equal(latestText(await readLetters(fs)), null, "drafts only: nothing is delivered");
+      await accept(fs, A);
+      assert.equal(latestText(await readLetters(fs)), fits, "an accepted letter alone is its exact text");
+      await sealLetter(fs, B, { verdict: "returned", reason: "Missing the rollback plan", signer: "Matt", now: NOW });
+      const body = fits.endsWith("\n") ? fits : `${fits}\n`;
+      assert.equal(
+        latestText(await readLetters(fs)),
+        `${body}\n---\nReturned: 2026-11-25-0930-auth.md: Missing the rollback plan\n`,
+      );
+    });
+  });
+
+  test(`${label}: a broken seal before an accepted letter isn't delivered or noted`, async () => {
+    await inFolder({ [A]: fits, [B]: `${fits}\nB.\n` }, async (fs, folder) => {
+      await accept(fs, A);
+      await accept(fs, B);
+      await folder.put(A, "Changed after sealing.\n");
+      assert.equal(latestText(await readLetters(fs)), `${fits}\nB.\n`);
+    });
+  });
 }
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());
 
 test("the desk and the folder list share one letter rule", async () => {
   const scan = await import("../persist/folder/scan.ts");

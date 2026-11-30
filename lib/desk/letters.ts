@@ -212,6 +212,48 @@ export function latestDelivery(letters: readonly ReadLetter[]): Delivery | null 
   return null;
 }
 
+/** A sealed letter's postmark as Postmark… shows it. */
+export interface PostmarkView {
+  /** The letter's row: its state, and its postmark unless that can't be read. */
+  readonly letter: Letter;
+  /** The digest of the letter's bytes now, or null when the file can't be read. */
+  readonly currentDigest: string | null;
+  /** The path of the letter whose postmark has the parent digest, when it's in the folder. */
+  readonly parentPath: string | null;
+}
+
+/**
+ * The postmark of the letter at `path`, with the digest of its bytes now and
+ * its parent letter's path; null when the letter isn't listed or has no
+ * postmark file (a draft).
+ */
+export function postmarkView(letters: readonly ReadLetter[], path: string): PostmarkView | null {
+  const found = letters.find((l) => l.letter.path === path);
+  if (!found || found.letter.state === LetterState.DRAFT) return null;
+  const parent = found.letter.postmark?.parent ?? "";
+  const parentPath = parent ? (letters.find((l) => l.letter.postmark?.digest === parent)?.letter.path ?? null) : null;
+  return { letter: found.letter, currentDigest: found.digest, parentPath };
+}
+
+/**
+ * What the next session receives, as `a4 letters --latest` prints it and the
+ * app's Next session… shows it: the newest accepted letter's exact text, then
+ * a note for each letter returned since; null when nothing can be delivered.
+ */
+export function latestText(letters: readonly ReadLetter[]): string | null {
+  const delivery = latestDelivery(letters);
+  if (!delivery) return null;
+  let out = delivery.text;
+  if (delivery.returnedSince.length > 0) {
+    if (!out.endsWith("\n")) out += "\n";
+    out += "\n---\n";
+    for (const l of delivery.returnedSince) {
+      out += `Returned: ${l.letter.path.slice(LETTERS_DIR.length + 1)}: ${l.letter.postmark?.reason ?? ""}\n`;
+    }
+  }
+  return out;
+}
+
 /** The postmark already exists: a letter is sealed once. */
 export class PostmarkExistsError extends Error {
   readonly letterPath: string;

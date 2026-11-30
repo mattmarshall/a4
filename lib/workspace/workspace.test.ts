@@ -16,6 +16,7 @@ import { Workspace } from "./workspace.ts";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
+  BrokenSeal,
   letterDigest,
   LetterState,
   LetterVerdict,
@@ -477,4 +478,89 @@ test("the folder snapshot judges each stack, and its pages are in the stack grou
       [".agents/stacks/auth/02-service.a5.md", "a5", 42],
     ],
   );
+});
+
+// ---------------------------------------------------------------------------
+// Reading letters for Postmark… and Next session… (the Letters demo's sample)
+
+async function demoWorkspace() {
+  const { seedLettersDemo } = await import("../demo/seed.ts");
+  const { MemoryFolder, memoryFolderFs, memoryFolderSource } = await import("../persist/folder/fs-memory.ts");
+  const { memoryPlatform } = await import("../platform/memory.ts");
+  const { latestText, readLetters } = await import("../desk/index.ts");
+  const folder = new MemoryFolder("sample-service");
+  const letters = await seedLettersDemo(folder, Date.UTC(2026, 11, 1, 10));
+  const workspace = new Workspace({
+    platform: memoryPlatform(),
+    folders: { source: memoryFolderSource, handles: new MemoryHandleStore<InstanceType<typeof MemoryFolder>>() },
+    welcomeText: "Welcome to A4",
+    skipMigration: [],
+  });
+  assert.ok((await workspace.start()).ok);
+  assert.ok((await workspace.openFolder(folder)).ok);
+  const fs = memoryFolderFs(folder);
+  const expected = async () => latestText(await readLetters(fs));
+  /** Every file's bytes and modification time, to show a read changed nothing. */
+  const files = () =>
+    folder
+      .paths()
+      .sort()
+      .map((path) => [path, folder.text(path), folder.file(path)?.modifiedAt]);
+  return { workspace, folder, letters, expected, files };
+}
+
+test("Next session shows what a4 letters --latest prints, before and after a seal", async () => {
+  const { workspace, folder, letters, expected, files } = await demoWorkspace();
+  try {
+    const before = files();
+    const first = await workspace.nextSession();
+    assert.ok(first.ok);
+    assert.equal(first.value, await expected());
+    assert.equal(first.value, folder.text(letters.accepted));
+    assert.deepEqual(files(), before, "reading changed no file");
+    assert.ok((await workspace.open("a", fileRef(parseFilePath(letters.draft)))).ok);
+    assert.ok((await workspace.sealLetter("a", { verdict: "accepted", signer: "Sam" })).ok);
+    const second = await workspace.nextSession();
+    assert.ok(second.ok);
+    assert.equal(second.value, await expected());
+    assert.equal(second.value, folder.text(letters.draft));
+  } finally {
+    await workspace.dispose();
+  }
+});
+
+test("Postmark… gets a broken seal's two digests, and an accepted letter's parent", async () => {
+  const { workspace, letters, files } = await demoWorkspace();
+  try {
+    const before = files();
+    const broken = await workspace.postmarkOf(parseFilePath(letters.broken));
+    assert.ok(broken.ok && broken.value);
+    assert.equal(broken.value.letter.state, LetterState.BROKEN);
+    assert.ok(broken.value.letter.postmark?.digest);
+    assert.notEqual(broken.value.letter.postmark?.digest, broken.value.currentDigest);
+    const accepted = await workspace.postmarkOf(parseFilePath(letters.accepted));
+    assert.ok(accepted.ok && accepted.value);
+    assert.equal(accepted.value.parentPath, letters.broken);
+    assert.equal(accepted.value.letter.postmark?.digest, accepted.value.currentDigest);
+    const draft = await workspace.postmarkOf(parseFilePath(letters.draft));
+    assert.ok(draft.ok);
+    assert.equal(draft.value, null, "a draft has no postmark");
+    assert.deepEqual(files(), before, "reading changed no file");
+  } finally {
+    await workspace.dispose();
+  }
+});
+
+test("Postmark… reports a postmark that can't be read", async () => {
+  const { workspace, folder, letters } = await demoWorkspace();
+  try {
+    folder.put(`${letters.returned}.postmark.json`, "{ not a postmark");
+    const view = await workspace.postmarkOf(parseFilePath(letters.returned));
+    assert.ok(view.ok && view.value);
+    assert.equal(view.value.letter.state, LetterState.BROKEN);
+    assert.equal(view.value.letter.broken, BrokenSeal.UNREADABLE_POSTMARK);
+    assert.equal(view.value.letter.postmark, undefined);
+  } finally {
+    await workspace.dispose();
+  }
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { toJsonString } from "@bufbuild/protobuf";
 import { PaperSize } from "../gen/a4/v1/sheet_pb.js";
 import type { FolderFs } from "../persist/folder/fs.ts";
-import { browserFixture, type FolderFixture, nodeFixture } from "../persist/folder/testing/fixtures.ts";
+import { browserFixture, type FolderFixture, memoryFixture, nodeFixture } from "../persist/folder/testing/fixtures.ts";
 import { LabelProblem, readStack, readStacks, stackList, StackListSchema } from "./index.ts";
 import { LintOutcome } from "./lint.ts";
 
@@ -135,3 +135,4 @@ function suite<H>(name: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());

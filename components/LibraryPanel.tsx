@@ -118,6 +118,7 @@ export function LibraryPanel({
   saveRequest,
   onOpen,
   onHide,
+  demo = null,
   pageActions,
   libraryActions,
   folderActions,
@@ -138,6 +139,8 @@ export function LibraryPanel({
   onOpen: (ref: PageRef, slot: Slot) => void;
   /** Hide the panel; the top bar's Pages button shows it again. */
   onHide: () => void;
+  /** In the Letters demo: Start over replaces closing the folder, and storage isn't mentioned (the banner says nothing is saved). */
+  demo?: { onStartOver: () => void } | null;
   pageActions: PageActions;
   libraryActions: LibraryActions;
   folderActions: FolderActions;
@@ -285,6 +288,7 @@ export function LibraryPanel({
         onOpen={onOpen}
         onDuplicate={pageActions.duplicate}
         actions={folderActions}
+        demo={demo}
       />
 
       <div className={styles.transfer}>
@@ -379,7 +383,7 @@ export function LibraryPanel({
       </div>
 
       {/* Where pages are kept is the heading's tooltip; only losing them on reload stays in view. */}
-      {storage && !storage.durable ? (
+      {storage && !storage.durable && !demo ? (
         <footer className={styles.foot} role="status">
           {kept}
         </footer>

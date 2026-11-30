@@ -28,6 +28,13 @@ const LAZY_MODULES: Record<string, readonly string[]> = {
   "the semantic worker": ["lib/models/plugins/semantic/worker.ts"],
   "the model host": ["lib/models/host.ts"],
   "the plugin registry": ["lib/models/registry.ts"],
+  "the Letters demo's sample, its seeding, and its memory platform and folder": [
+    "lib/demo/index.ts",
+    "lib/demo/seed.ts",
+    "lib/content/letters-demo.ts",
+    "lib/platform/memory.ts",
+    "lib/persist/folder/fs-memory.ts",
+  ],
   "installed plugins' package checks, client, and sandbox": [
     "lib/models/installed.ts",
     "lib/models/installed-client.ts",
@@ -112,7 +119,8 @@ for (const file of firstLoad) {
 if (problems.length) {
   fail(
     `The home page's first load includes code that should load on first use:\n  ${problems.join("\n  ")}\n` +
-      "Reach plugins through lib/models/registry.ts, which imports them dynamically.",
+      "Import them dynamically: plugins through lib/models/registry.ts, and the Letters demo through " +
+      "components/workspace/demo-workspace.ts.",
   );
 }
 console.log(

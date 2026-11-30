@@ -25,6 +25,7 @@ import {
   DEFAULT_SERVE_PORT,
   baseName,
   copyNameFor,
+  type FilePath,
   fileRef,
   sameRef,
   servedConnection,
@@ -47,6 +48,7 @@ import { PenJobChip, PenPanel } from "./PenPanel";
 import { penResultNotice, penSuffix, publisherNote } from "./plugin-copy";
 import { badConnection } from "./served-copy";
 import { CLIPBOARD_BLOCKED, copiedNotice, savedSharedCopies } from "./share-copy";
+import { NextSessionDialog, PostmarkDialog } from "./LetterDialogs";
 import { SealDialog, SealedChip } from "./SealDialog";
 import { useModels } from "./useModels";
 import { useSetting } from "./useSetting";
@@ -62,10 +64,12 @@ import { lensSources } from "./workbench/model-lens";
 import { useModelLens } from "./workbench/useModelLens";
 import { usePendingConsent } from "./workbench/usePendingConsent";
 import { usePens } from "./workbench/usePens";
+import { DemoBanner } from "./workbench/DemoBanner";
 import { SharedBanner } from "./workbench/SharedBanner";
 import { useServeLink } from "./workbench/useServeLink";
 import { useSharedView } from "./workbench/useSharedView";
 import { useShortcuts } from "./workbench/useShortcuts";
+import { type DemoSession, startOverDemo } from "./workspace/demo-workspace";
 import { useWorkspaceApi } from "./workspace/useWorkspace";
 
 type Toast = { message: string; tone: "info" | "warn" };
@@ -79,9 +83,14 @@ function useToast() {
   return [toast, notify] as const;
 }
 
-export function Workbench() {
+/**
+ * The workbench, on the tab's own workspace, or with `demo`, on the Letters
+ * demo's (README, "Letters demo"), which adds its banner, opens the sample's
+ * draft beside the accepted letter, and offers Start over instead of Close.
+ */
+export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const [toast, notify] = useToast();
-  const lib = useWorkspaceApi(notify);
+  const lib = useWorkspaceApi(notify, demo?.workspace ?? null);
   const layout = useLayout();
   const [presetId] = useSetting(SETTINGS.preset);
   const [lens, setLens] = useSetting(SETTINGS.lens);
@@ -91,6 +100,14 @@ export function Workbench() {
   const [signer, setSigner] = useSetting(SETTINGS.signer);
   /** The seal dialog is open for the active letter. */
   const [sealing, setSealing] = useState(false);
+  /** The letter Postmark… shows, or null when it's closed. */
+  const [postmarkPath, setPostmarkPath] = useState<FilePath | null>(null);
+  const [showNextSession, setShowNextSession] = useState(false);
+  /** In the demo: the steps done that the folder's letters can't show (opening Seal…, Postmark…, and Next session…). */
+  const [demoSeen, setDemoSeen] = useState({ seal: false, postmark: false, next: false });
+  const seen = useCallback((step: "seal" | "postmark" | "next") => {
+    setDemoSeen((s) => (s[step] ? s : { ...s, [step]: true }));
+  }, []);
   /** "Save to folder…" was chosen: the Pages panel asks for a path. */
   const [saveRequest, setSaveRequest] = useState<{ name: PageName; slot: Slot } | null>(null);
   const sheetA = useRef<A4SheetHandle>(null);
@@ -351,6 +368,36 @@ export function Workbench() {
   /** The active page's letter, when it is one. */
   const activePath = page.ref?.kind === "file" && isLetterPath(page.ref.path) ? page.ref.path : null;
   const activeLetter = activePath ? (lib.folder.letters.find((l) => l.path === activePath) ?? null) : null;
+  const { postmarkOf } = lib;
+  const readPostmark = useCallback(
+    () => (postmarkPath ? postmarkOf(postmarkPath) : Promise.resolve({ value: null, error: null })),
+    [postmarkOf, postmarkPath],
+  );
+  function openPostmark(path: FilePath) {
+    setPostmarkPath(path);
+    seen("postmark");
+  }
+  function openNextSession() {
+    setShowNextSession(true);
+    seen("next");
+  }
+
+  // The demo opens on its draft, beside the accepted letter before it, once the sample is listed.
+  const draftPath = demo?.letters.draft ?? null;
+  const draftFile = draftPath ? lib.folder.files.find((f) => f.path === draftPath) : undefined;
+  const arrived = useRef(false);
+  const arrive = useRef<() => void>(() => {});
+  arrive.current = () => {
+    if (draftFile) void openLetter(fileRef(draftFile.path));
+  };
+  useEffect(() => {
+    if (arrived.current || !lib.ready || !draftFile) return;
+    arrived.current = true;
+    arrive.current();
+  }, [lib.ready, draftFile]);
+  const draftLetter = draftPath ? lib.folder.letters.find((l) => l.path === draftPath) : undefined;
+  const draftSealed = draftLetter !== undefined && draftLetter.state !== LetterState.DRAFT;
+  const demoDone = [demoSeen.seal || draftSealed, draftSealed, demoSeen.postmark, demoSeen.next];
 
   async function seal(verdict: SealVerdict, reason: string, name: string): Promise<string | null> {
     const error = await lib.sealLetter(target, { verdict, reason, signer: name });
@@ -399,6 +446,7 @@ export function Workbench() {
     createFile: (path) => lib.createFile(path, "", target),
     createLetter: () => lib.createLetter(TEMPLATES.find((t) => t.id === "handoff")?.text ?? "", target),
     openLetter: (ref) => void openLetter(ref),
+    showNextSession: openNextSession,
     saveTo: async (path) => {
       if (!saveRequest) return null;
       const error = await lib.saveToFolder(saveRequest.name, path, saveRequest.slot);
@@ -426,18 +474,50 @@ export function Workbench() {
   // A letter in the active slot: a draft can be sealed; anything else shows its seal.
   let letterActions: ReactNode = null;
   if (activeLetter && (page.readOnly || activeLetter.state !== LetterState.DRAFT)) {
-    letterActions = <SealedChip letter={activeLetter} />;
+    letterActions = (
+      <>
+        <SealedChip letter={activeLetter} />
+        {activeLetter.state !== LetterState.DRAFT ? (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => activePath && openPostmark(activePath)}
+            title="Who sealed this letter, when, and the digest of the bytes they sealed"
+          >
+            Postmark…
+          </button>
+        ) : null}
+      </>
+    );
   } else if (activeLetter) {
     letterActions = (
       <button
         type="button"
         className="btn btn-outline"
-        onClick={() => setSealing(true)}
+        onClick={() => {
+          setSealing(true);
+          if (activePath === draftPath) seen("seal");
+        }}
         title="Accept or return this letter"
       >
         Seal…
       </button>
     );
+  }
+
+  // Above the sheets: the demo's banner, or a share link's.
+  let notice: ReactNode = null;
+  if (demo) {
+    notice = (
+      <DemoBanner
+        done={demoDone}
+        onPostmark={() => draftFile && openPostmark(draftFile.path)}
+        onNextSession={openNextSession}
+        onStartOver={() => void startOverDemo()}
+      />
+    );
+  } else if (shared) {
+    notice = <SharedBanner view={shared} onSave={() => void saveSharedCopy()} onClose={sharedView.close} />;
   }
 
   return (
@@ -501,6 +581,7 @@ export function Workbench() {
             saveRequest={saveRequest}
             onOpen={(ref, slot) => openInSlot(slot, ref)}
             onHide={() => layout.setLibrary(false)}
+            demo={demo ? { onStartOver: () => void startOverDemo() } : null}
             pageActions={pageActions}
             libraryActions={libraryActions}
             folderActions={folderActions}
@@ -533,11 +614,7 @@ export function Workbench() {
           onActivate={setActive}
           onRender={onSheetRender}
           deskActions={letterActions}
-          notice={
-            shared ? (
-              <SharedBanner view={shared} onSave={() => void saveSharedCopy()} onClose={sharedView.close} />
-            ) : null
-          }
+          notice={notice}
         >
           {legendShown && !focus ? (
             <figure className="lens-chip" aria-label="Lens legend" data-print="hide">
@@ -635,6 +712,20 @@ export function Workbench() {
         signer={signer}
         onSeal={seal}
         onClose={() => setSealing(false)}
+      />
+
+      <PostmarkDialog
+        open={postmarkPath !== null}
+        letterPath={postmarkPath ?? ""}
+        read={readPostmark}
+        onClose={() => setPostmarkPath(null)}
+      />
+
+      <NextSessionDialog
+        open={showNextSession}
+        read={lib.nextSession}
+        stamp={lib.folder.letters}
+        onClose={() => setShowNextSession(false)}
       />
 
       {toast ? (

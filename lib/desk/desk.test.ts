@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { toJsonString } from "@bufbuild/protobuf";
 import { ANALYSIS_TEXTS } from "../analysis/testing/texts.ts";
 import { fileRows } from "../persist/folder/scan.ts";
-import { browserFixture, nodeFixture, type FolderFixture } from "../persist/folder/testing/fixtures.ts";
+import { browserFixture, memoryFixture, nodeFixture, type FolderFixture } from "../persist/folder/testing/fixtures.ts";
 import { PaperSize } from "../gen/a4/v1/sheet_pb.js";
 import { judge, judgeFile, outcomeOf } from "./index.ts";
 import {
@@ -184,6 +184,7 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());
 
 test("each file is judged on its own size: a card on 56 x 42, a postcard on 40 x 29", async () => {
   const seventy = "x".repeat(70);

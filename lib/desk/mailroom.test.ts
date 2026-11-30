@@ -7,6 +7,7 @@ import { type FolderFs, FsError } from "../persist/folder/fs.ts";
 import {
   browserFixture,
   type FolderFixture,
+  memoryFixture,
   nodeFixture,
   type TestFolder,
 } from "../persist/folder/testing/fixtures.ts";
@@ -511,3 +512,4 @@ function suite<H>(label: string, makeFixture: () => Promise<FolderFixture<H>>) {
 
 suite("browser", async () => browserFixture());
 suite("node", nodeFixture);
+suite("memory", () => memoryFixture());

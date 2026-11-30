@@ -10,6 +10,7 @@ import { toJsonString } from "@bufbuild/protobuf";
 import { OUTCOME_WORD, stackProblems, stackUse } from "../components/desk-copy.ts";
 import {
   isStackName,
+  latestText,
   readLetters,
   readStack,
   readStacks,
@@ -19,7 +20,7 @@ import {
   STACKS_DIR,
 } from "../lib/desk/index.ts";
 import { nodeFolderSource } from "../lib/persist/folder/fs-node.ts";
-import { folderArg, latestText } from "./letters.ts";
+import { folderArg } from "./letters.ts";
 import { UsageError } from "./usage.ts";
 
 /** A page's file name within its stack. */
