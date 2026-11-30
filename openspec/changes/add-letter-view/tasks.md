@@ -74,7 +74,7 @@
 ## 6. The demo
 
 - [x] 6.1 Replace `components/workbench/DemoBanner.tsx` with `DemoNote`, one line with Start over and Leave the demo. Show it in the letter view's top line, and above the sheets in the demo's workbench. Delete `demoSeen`, `seen()`, and `demoDone` from the Workbench, and the banner's step styles from `app/globals.css`. Verify `pnpm lint`, and by hand: the demo opens in the letter view with "Accepted · <date> · Dana" beside "Draft · <date>", and the note, with no steps.
-- [ ] 6.2 Give `Topbar` and `HelpMenu` a `fullLoads` prop, which the Workbench sets in the demo, so the A4 mark and Help's two links render as plain `<a href>`, as in design decision 8. Verify on `pnpm build` and `pnpm start`:
+- [x] 6.2 Give `Topbar` and `HelpMenu` a `fullLoads` prop, which the Workbench sets in the demo, so the A4 mark and Help's two links render as plain `<a href>`, as in design decision 8. Verify on `pnpm build` and `pnpm start`:
   - in the demo's workbench, 10 seconds after load, `performance.getEntriesByType("resource")` has no request for `/` or `/?_rsc=…`;
   - choosing the A4 mark loads `/` in full;
   - at `/`, the A4 mark is still a `Link`.
