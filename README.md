@@ -811,12 +811,19 @@ accepted letter.
     letters on one task: one returned with a reason, one whose seal broke
     when it was edited after it was accepted, one accepted, and a draft
     waiting for review. Its letters are dated from your visit.
-  - The draft opens beside the accepted letter, in Compare. Seal it, then
-    open **Postmark…** and **Next session…**. A banner tracks the four steps.
+  - The draft opens in the letter view, beside the accepted letter (see "In
+    the app"). Seal it, then open **Postmark…** and **Next session…**. One
+    line above the letters says it's the demo and nothing is saved, with
+    **Start over** and **Leave the demo**.
+  - Every link out of the demo, including the A4 mark and Help's links in
+    the workbench, loads the page in full and is never prefetched.
   - It runs in memory. It reads and writes no folder on your device, stores
-    nothing in the browser, sends nothing, and leaves your own pages, folder,
-    and settings as they were. Reload, or **Start over**, to begin again;
-    **Leave the demo** returns to your own pages.
+    nothing in the browser, makes no network request of its own, and leaves
+    your own pages, folder, and settings as they were. Reload, or **Start
+    over**, to begin again; **Leave the demo** returns to your own pages.
+  - On a4.marsh.build, Cloudflare's Web Analytics adds one beacon after the
+    page loads (`/cdn-cgi/rum`). It reports load timings, not your letters or
+    the name you seal under.
   - **Try the Letters demo**, under Open folder… in the Pages panel, opens it
     whenever no folder is open, in any browser.
 
@@ -851,23 +858,40 @@ accepted letter.
 - **In the app:**
   - With a folder open, the Pages panel lists letters in a **Letters** group
     above Context files, newest first, with each one's state and rows.
-  - Opening a letter puts the letter before it in A and this one in B, in
-    Compare.
+  - Opening a letter shows the **letter view**: the letter, with the one
+    before it beside it, flat and facing you, and nothing else from the
+    workbench. It has no menus, lenses, panels, token counts, or save status,
+    and at most 7 controls.
+    - Each letter's caption says its state, its date (UTC, from its name),
+      and who sealed it, such as "Accepted · Nov 29 · Dana". When both
+      letters are from the same day, the captions add the time.
+    - One line under the opened letter shows, for a draft, whether it fits
+      ("Fits · 28 of 60 rows"), then **Show changes** and **Seal…**. For a
+      sealed letter, it shows its state and signer, then **Show changes**,
+      **Postmark…**, and **Next session…**.
+    - **Show changes** marks, with a pale wash, every row whose line isn't
+      in the letter before. It matches whole lines in order, so a line with
+      any edit is marked. It runs on this device.
+    - **Letters** lists the folder's letters, newest first, by date and
+      state, and opens the one you choose.
+    - **Workbench** shows the full workbench, with the letter before in A
+      and this one in B, in Compare. Opening a letter again returns to the
+      letter view, and a reload keeps whichever view was showing.
   - On a draft, **Seal…** asks you to **Accept** it, or to **Return** it with a
     reason. A letter over 60 rows can't be accepted.
   - The first seal asks for your name, and this browser remembers it.
   - Accepting plays the letter fold in 3D.
-  - A sealed letter opens read-only, with a chip giving its verdict, signer,
-    and time.
-  - **Postmark…**, beside that chip, shows the whole postmark: the verdict,
-    signer, reason, and time (UTC), the digest, and the parent letter by name
-    when it's in the folder. For a broken seal, it shows the digest when sealed
-    beside the digest now, or says the postmark can't be read. It changes
-    nothing.
-  - **Next session…**, in the Letters group, shows what the next session
-    receives: exactly the text `a4 letters --latest` prints for the folder,
-    since both come from one function in `lib/desk`. With nothing to deliver,
-    it says so.
+  - A sealed letter opens read-only. In the workbench, a chip gives its
+    verdict, signer, and time.
+  - **Postmark…**, beside that chip or on the letter view's line, shows the
+    whole postmark: the verdict, signer, reason, and time (UTC), the digest,
+    and the parent letter by name when it's in the folder. For a broken seal,
+    it shows the digest when sealed beside the digest now, or says the
+    postmark can't be read. It changes nothing.
+  - **Next session…**, in the Letters group and under a sealed letter in the
+    letter view, shows what the next session receives: exactly the text
+    `a4 letters --latest` prints for the folder, since both come from one
+    function in `lib/desk`. With nothing to deliver, it says so.
   - A seal records that you read the letter and accepted or returned it. It
     doesn't make the letter true, and it isn't a signature: the name
     identifies you but doesn't authenticate you.

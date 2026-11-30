@@ -6,7 +6,7 @@
  * Inspector toggle.
  */
 
-import Link from "next/link";
+import { PageLink } from "./PageLink";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LENSES, type VerdictId } from "@/lib/analysis";
 import { remoteHost, SEMANTIC_REPETITION } from "@/lib/models";
@@ -127,6 +127,7 @@ export function Topbar({
   modelLens,
   onLens,
   verdict,
+  fullLoads = false,
   children,
 }: {
   layout: Layout;
@@ -138,15 +139,17 @@ export function Topbar({
   onLens: (id: LensId) => void;
   /** The target page's verdict, shown while the inspector is hidden. */
   verdict: VerdictId;
+  /** The A4 mark loads `/` afresh, unprefetched (the Letters demo). */
+  fullLoads?: boolean;
   /** The menus. */
   children: ReactNode;
 }) {
   const { zoom } = layout;
   return (
     <header className="topbar" data-print="hide">
-      <Link href="/" className="brand" aria-label="A4 home">
+      <PageLink fullLoad={fullLoads} href="/" className="brand" aria-label="A4 home">
         <span className="brand-mark">A4</span>
-      </Link>
+      </PageLink>
 
       <div className="toolbar" role="toolbar" aria-label="Page controls">
         <button

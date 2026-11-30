@@ -496,72 +496,82 @@
     margin-top: 4px;
   }
 
-  /* The Letters demo's banner: what it is, the loop's four steps, and its
-     actions. It starts below the desk's floating tools (Seal…, Fold, Pose…),
-     which sit over the desk's top left. */
-  .demo-banner {
-    display: grid;
-    gap: 6px;
-    width: fit-content;
-    max-width: min(640px, calc(100% - 24px));
-    margin: 48px auto 0;
-    padding: 10px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-10);
-    background: var(--panel);
-    font-size: var(--text-12-5);
-  }
-
-  .demo-banner p {
+  /* The Letters demo's note: one line, that it's the demo and nothing is
+     saved, with Start over and Leave the demo. In the workbench it sits
+     centered above the sheets, below the desk's floating tools. */
+  .demo-note {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
     margin: 0;
-  }
-
-  .demo-banner-title {
-    font-weight: 600;
-  }
-
-  .demo-banner-note {
+    font-size: var(--text-12-5);
     color: var(--muted);
   }
 
-  .demo-steps {
+  .demo-note-text {
+    margin-right: 6px;
+  }
+
+  .desk > .demo-note {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    margin: 2px 0 0;
-    padding: 0;
-    list-style: none;
-    counter-reset: demo-step;
+    justify-content: center;
+    margin: 40px auto 8px;
   }
 
-  .demo-steps li {
-    counter-increment: demo-step;
+  /* The letter view: a bar above the sheets, a caption in words over each,
+     and one line under the opened letter. Controls are text, with no
+     outlines or panels; only Seal… keeps its outline. */
+  .letter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 6px;
+    font-size: var(--text-13);
+  }
+
+  .letter-bar-end,
+  .letter-line-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .letter-bar .btn:not([aria-pressed="true"]),
+  .letter-line .btn:not(.btn-outline, [aria-pressed="true"]) {
     color: var(--muted);
   }
 
-  .demo-steps li::before {
-    content: counter(demo-step) ". ";
-    font-family: var(--font-mono);
-  }
-
-  .demo-steps li[aria-current="step"] {
+  .letter-bar .btn:hover,
+  .letter-line .btn:hover,
+  .letter-line .btn[aria-pressed="true"] {
     color: var(--text);
-    font-weight: 600;
   }
 
-  .demo-steps li[data-done] {
-    color: var(--ok);
+  .letter-bar .btn-outline:not([aria-pressed="true"]) {
+    border-color: transparent;
+    background: transparent;
   }
 
-  .demo-steps li[data-done]::before {
-    content: "✓ ";
+  .letter-caption {
+    font-size: var(--text-12-5);
+    color: var(--muted);
   }
 
-  .demo-banner-actions {
+  .letter-line {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 2px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    font-size: var(--text-13);
+    color: var(--muted);
+  }
+
+  .letter-line-status[data-over] {
+    color: var(--warn);
   }
 
   /* The Letters demo's page while its workspace opens. */
@@ -1020,7 +1030,9 @@
     overflow: hidden;
   }
 
-  .app[data-focus] {
+  /* Focus mode and the letter view have no top bar. */
+  .app[data-focus],
+  .app[data-letter-view] {
     grid-template-rows: minmax(0, 1fr);
   }
 

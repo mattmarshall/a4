@@ -100,12 +100,20 @@ their place.
 - **THEN** it offers New file, New letter, and Start over, and doesn't offer Open folder… or Close
 
 ### Requirement: Demo text stays on the device
-The demo SHALL send no network request after the app has loaded, while
-reading, editing, sealing, or starting over.
+A4's code SHALL make no network request after the demo has loaded, while
+reading, editing, sealing, or starting over. The host MAY add a page-load
+analytics beacon outside A4's code, which reports load timings. No request,
+from A4 or the host's beacon, SHALL carry letter text, the signer's name, or
+a return reason.
 
 #### Scenario: Sealing sends nothing
 - **WHEN** the visitor accepts the draft in the demo
-- **THEN** no network request is made
+- **THEN** A4 makes no network request
+
+#### Scenario: The host's analytics beacon
+- **GIVEN** the host adds a page-load analytics beacon to the site
+- **WHEN** the visitor opens the demo, reads the draft, and accepts it as "Dana"
+- **THEN** every request after the app has loaded is the host's beacon, and none carries letter text or "Dana"
 
 ### Requirement: The guide banner
 The demo SHALL show a banner saying it's a demo and nothing is saved. It SHALL

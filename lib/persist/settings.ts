@@ -125,6 +125,8 @@ export const SETTINGS = {
   servedOpenB: defineSetting({ key: "served:open:b", codec: openRefCodec, default: null }),
   /** The name written into the postmarks of letters sealed in this browser. */
   signer: defineSetting<string | null>({ key: "signer", codec: nameCodec, default: null }),
+  /** Letters open in the letter view: on when a letter is opened, off on Workbench (letter-view spec). */
+  letterView: defineSetting({ key: "letter-view", codec: flagCodec, default: false }),
 } as const;
 
 /** Whether the inspector section `id` is open; `defaultOpen` until the user toggles it. */

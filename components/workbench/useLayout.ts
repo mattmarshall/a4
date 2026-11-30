@@ -24,6 +24,8 @@ const NARROW = mediaQuery("narrow");
 const CAPTION_HEIGHT = 40;
 /** Gap between the sheets in Compare. */
 const SHEET_GAP = 28;
+/** Height the letter view's bar (above the sheets) and line (under them) take. */
+const LETTER_VIEW_CHROME = 88;
 
 function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
@@ -59,6 +61,8 @@ export function useLayout() {
   const [posePanel, setPosePanel] = useState(false);
   const [zoom, setZoom] = useState<Zoom>({ kind: "fit" });
   const [desk, setDesk] = useState({ width: 0, height: 0 });
+  /** The letter view is showing: its captions, bar, and line take height from the sheets. */
+  const [letterChrome, setLetterChrome] = useState(false);
 
   /** Measures the desk: the page fits both its width and its height. */
   const deskRef = useCallback((el: HTMLDivElement | null) => {
@@ -71,7 +75,7 @@ export function useLayout() {
   }, []);
 
   const compare = mode === "compare";
-  const captionHeight = compare ? CAPTION_HEIGHT : 0;
+  const captionHeight = (compare || letterChrome ? CAPTION_HEIGHT : 0) + (letterChrome ? LETTER_VIEW_CHROME : 0);
   const fitMm = useMemo(() => {
     if (!desk.width || !desk.height) return PX_PER_MM_ACTUAL;
     return fitScale(
@@ -142,7 +146,9 @@ export function useLayout() {
     },
     zoomPct: Math.round((mm / PX_PER_MM_ACTUAL) * 100),
     deskRef,
-    /** The 3D stage fills the desk's height, less the Compare captions. */
+    /** Leave room for the letter view's captions, bar, and line (letter-view spec). */
+    setLetterChrome,
+    /** The 3D stage fills the desk's height, less the captions (and the letter view's bar and line). */
     stageHeight: Math.max(320, Math.floor(desk.height - captionHeight)),
   };
 }

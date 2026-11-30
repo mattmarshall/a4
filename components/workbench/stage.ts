@@ -64,3 +64,17 @@ export function stageOf(
     editable: false,
   };
 }
+
+/**
+ * Whether the letter view shows (letter-view spec): only while its setting is
+ * on, the active slot holds a letter, and no share link is open. Otherwise the
+ * workbench shows and the setting keeps its value, so a stale setting never
+ * hides the workbench from a page that isn't a letter.
+ */
+export function letterViewShown(state: {
+  readonly setting: boolean;
+  readonly activeIsLetter: boolean;
+  readonly shared: boolean;
+}): boolean {
+  return state.setting && state.activeIsLetter && !state.shared;
+}

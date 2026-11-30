@@ -65,6 +65,19 @@ function SlotPicker({
   );
 }
 
+/** What the letter view puts on the stage (letter-view spec). */
+interface LetterViewStage {
+  /** Each shown sheet's caption, in place of the Compare caption. */
+  captions: Readonly<Partial<Record<Slot, ReactNode>>>;
+  /** The line under the opened letter, in place of the desk tools. */
+  line: ReactNode;
+  /** The sheet the line sits under. */
+  lineSlot: Slot;
+}
+
+/** The letter view's camera: the sheets flat and facing the reader. */
+const FACING = { tilt: 0, turn: 0 } as const;
+
 export interface SheetStageProps {
   /** Handles to the sheets, for focus, selection, and the fold. */
   handles: Readonly<Record<Slot, RefObject<A4SheetHandle | null>>>;
@@ -100,8 +113,14 @@ export interface SheetStageProps {
   deskActions?: ReactNode;
   /** Shown over the desk (the lens legend, the focus bar). */
   children?: ReactNode;
-  /** Shown above the sheets, in the desk's flow (a share link's banner). */
+  /** Shown above the sheets, in the desk's flow (a share link's banner, the demo's note, the letter view's bar). */
   notice?: ReactNode;
+  /**
+   * The letter view: word captions, the line under the opened letter, and
+   * the camera facing the reader. The stage's own camera isn't changed, so
+   * the workbench shows it as it was; Fold, Pose…, and the pose panel hide.
+   */
+  letterView?: LetterViewStage | null;
 }
 
 export function SheetStage(props: SheetStageProps) {
@@ -110,6 +129,10 @@ export function SheetStage(props: SheetStageProps) {
   const [view, setView] = useState<SheetView>(DEFAULT_VIEW);
   const shown: readonly Slot[] = compare ? ["a", "b"] : ["a"];
   const fold = () => handles[target].current?.fold();
+  const letterView = props.letterView ?? null;
+  // Dragging in the letter view turns the camera for the moment, but isn't kept for the workbench.
+  const camera = letterView ? FACING : view;
+  const quiet = focus || letterView !== null;
   const sheetsStyle = { "--a4-3d-height": `${props.stageHeight}px` } as CSSProperties;
 
   return (
@@ -131,10 +154,15 @@ export function SheetStage(props: SheetStageProps) {
               <div
                 key={slot}
                 className="sheet-col"
-                data-active={compare && target === slot ? "" : undefined}
+                data-active={compare && target === slot && !letterView ? "" : undefined}
                 data-print="flow"
               >
-                {compare ? (
+                {letterView ? (
+                  <div className="sheet-caption letter-caption-row" data-print="hide">
+                    {letterView.captions[slot] ?? null}
+                  </div>
+                ) : null}
+                {!letterView && compare ? (
                   <div className="sheet-caption" data-print="hide">
                     <b>{slot.toUpperCase()}</b>
                     {state.kind === "shared" ? (
@@ -165,7 +193,9 @@ export function SheetStage(props: SheetStageProps) {
                   onValue={(text) => props.onEdit(slot, text)}
                   onFocus={() => props.onActivate(slot)}
                   onRender={props.onRender}
-                  onViewChange={({ tilt, turn }) => setView((v) => ({ ...v, tilt, turn }))}
+                  onViewChange={({ tilt, turn }) => {
+                    if (!letterView) setView((v) => ({ ...v, tilt, turn }));
+                  }}
                   onPoseChange={(pose) => setPoses((p) => ({ ...p, [slot]: pose }))}
                   preset={spec.id}
                   size={spec.paper}
@@ -173,21 +203,22 @@ export function SheetStage(props: SheetStageProps) {
                   planes={props.planes[slot]}
                   render={render}
                   pose={poses[slot]}
-                  tilt={view.tilt}
-                  turn={view.turn}
+                  tilt={camera.tilt}
+                  turn={camera.turn}
                   light={view.light}
                   zoom={props.zoom}
                   grid={props.grid}
                   readOnly={state.readOnly}
                   label={`${state.label ?? `Page ${slot.toUpperCase()}`}: ${size} page, ${spec.cols} columns by ${spec.rows} rows`}
                 />
+                {letterView && letterView.lineSlot === slot ? letterView.line : null}
               </div>
             );
           })}
         </div>
       </div>
 
-      {(render === "3d" || props.deskActions) && !focus ? (
+      {(render === "3d" || props.deskActions) && !quiet ? (
         <div className="desk-tools" data-print="hide">
           {props.deskActions}
           {render === "3d" ? (
@@ -210,7 +241,7 @@ export function SheetStage(props: SheetStageProps) {
         </div>
       ) : null}
 
-      {posePanel && render === "3d" && !focus ? (
+      {posePanel && render === "3d" && !quiet ? (
         <div className="pose-panel" role="dialog" aria-label="Pose and camera" data-print="hide">
           <button
             type="button"

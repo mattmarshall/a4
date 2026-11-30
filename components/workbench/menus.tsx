@@ -2,7 +2,6 @@
 
 /** The top bar's Page, View, and Help menus. */
 
-import Link from "next/link";
 import { slugFromText } from "@/lib/archive";
 import { PRESET_IDS, PRESETS, PX_PER_MM_ACTUAL } from "@/lib/page";
 import { SAMPLE_PAIRS, TEMPLATES, WELCOME } from "@/lib/content";
@@ -15,6 +14,7 @@ import { CLIPBOARD_BLOCKED } from "../share-copy";
 import { useSetting } from "../useSetting";
 import { saveFile } from "./download";
 import type { Layout } from "./useLayout";
+import { PageLink } from "./PageLink";
 
 export function PageMenu({
   page,
@@ -200,19 +200,20 @@ export function ViewMenu({ layout, gpuMissing }: { layout: Layout; gpuMissing: b
   );
 }
 
-export function HelpMenu() {
+/** Help: Why A4? and the element's page. With `fullLoads` (the Letters demo), each loads afresh, unprefetched. */
+export function HelpMenu({ fullLoads = false }: { fullLoads?: boolean }) {
   return (
     <Menu label="Help">
       {() => (
         <>
-          <Link href="/why" role="menuitem" className="menu-item">
+          <PageLink fullLoad={fullLoads} href="/why" role="menuitem" className="menu-item">
             <strong>Why A4?</strong>
             <span>The problem, the method, and narrative data for agents</span>
-          </Link>
-          <Link href="/element" role="menuitem" className="menu-item">
+          </PageLink>
+          <PageLink fullLoad={fullLoads} href="/element" role="menuitem" className="menu-item">
             <strong>The &lt;a4-sheet&gt; element</strong>
             <span>Embed an editable page anywhere</span>
-          </Link>
+          </PageLink>
         </>
       )}
     </Menu>

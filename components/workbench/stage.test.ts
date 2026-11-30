@@ -6,7 +6,7 @@ import { libraryRef } from "../../lib/persist/index.ts";
 import { parsePageName } from "../../lib/persist/store/names.ts";
 import type { SlotSnapshot } from "../../lib/workspace/index.ts";
 import { sharedSlots } from "./shared-slots.ts";
-import { stageOf } from "./stage.ts";
+import { letterViewShown, stageOf } from "./stage.ts";
 import type { Layout } from "./useLayout";
 import type { SharedView } from "./useSharedView";
 
@@ -82,4 +82,11 @@ test("a shared page's slot is shared, and a single shared page leaves B empty", 
   assert.equal(pair.slots.b.kind, "shared");
   assert.equal(pair.slots.b.label, "B");
   assert.equal(stageOf(own, layoutOf("single", "a"), "terminal", null).slots.a.kind, "library");
+});
+
+test("the letter view shows only with its setting on, a letter active, and no share link", () => {
+  assert.equal(letterViewShown({ setting: true, activeIsLetter: true, shared: false }), true);
+  assert.equal(letterViewShown({ setting: false, activeIsLetter: true, shared: false }), false);
+  assert.equal(letterViewShown({ setting: true, activeIsLetter: false, shared: false }), false);
+  assert.equal(letterViewShown({ setting: true, activeIsLetter: true, shared: true }), false);
 });
