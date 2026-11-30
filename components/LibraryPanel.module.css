@@ -11,12 +11,13 @@
     gap: 8px;
   }
 
-  /* The "Pages" title, an .eyebrow at the list's size. */
+  /* The "Pages" title, an .eyebrow at the list's size. Its tooltip says where pages are kept. */
   .title {
     --eyebrow-size: var(--text-13);
 
     margin: 0;
     font-weight: 600;
+    cursor: help;
   }
 
   .headTools {
@@ -26,8 +27,8 @@
     flex: none;
   }
 
-  /* Icon buttons: Hide in the head, and each row's ⋮. */
-  .hide,
+  /* Icon buttons: New page and Hide in the head, and each row's ⋮. */
+  .icon,
   .more {
     display: grid;
     place-items: center;
@@ -48,14 +49,14 @@
     opacity: 0;
   }
 
-  .hide:hover,
+  .icon:hover,
   .more:hover,
   .more[aria-expanded="true"] {
     background: var(--chip);
     color: var(--text);
   }
 
-  .hide:focus-visible,
+  .icon:focus-visible,
   .more:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;

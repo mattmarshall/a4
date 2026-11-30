@@ -322,12 +322,14 @@ export function FolderSection({
   if (state.status === "none") {
     return (
       <section className={styles.folder} aria-label="Folder">
-        <button type="button" className={`btn btn-outline ${styles.folderOpen}`} onClick={actions.pick}>
+        <button
+          type="button"
+          className={`btn btn-outline ${styles.folderOpen}`}
+          onClick={actions.pick}
+          title="Edit a repository’s AGENTS.md, CLAUDE.md, and skill files in place. Files stay on this device."
+        >
           Open folder…
         </button>
-        <p className={styles.note}>
-          Edit a repository’s AGENTS.md, CLAUDE.md, and skill files in place. Files stay on this device.
-        </p>
       </section>
     );
   }

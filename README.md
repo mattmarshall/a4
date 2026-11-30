@@ -620,8 +620,10 @@ the page text, so a file can be handed to an agent as is.
   bare string earlier versions posted, so a tab still on the old version
   refreshes this one during a deploy.
 - **Durability**: on the first edit, A4 asks the browser for persistent storage
-  (`navigator.storage.persist()`). The library footer shows the active backend
-  and whether storage is persistent.
+  (`navigator.storage.persist()`). The tooltip on the library's Pages heading
+  shows the active backend and whether storage is persistent. A browser that
+  blocks storage also gets a line at the foot of the library, since its pages
+  are lost on reload.
 - **Export**: **Export all** in the library first saves any pending edits.
   It then downloads `a4-pages-<date>.zip`, which holds
   `a4-pages-<date>/<page name>.md` for every page, with the trash left out.

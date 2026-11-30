@@ -97,7 +97,7 @@ best-effort.
 #### Scenario: Persistence granted
 - **GIVEN** the browser grants persistent storage
 - **WHEN** the user edits a page
-- **THEN** the library footer shows that storage is persistent
+- **THEN** the tooltip on the library's Pages heading shows that storage is persistent
 
 ### Requirement: Cross-tab change notification
 When a tab changes the library (create, write, rename, trash, restore, or

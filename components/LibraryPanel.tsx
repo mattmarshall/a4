@@ -91,7 +91,7 @@ function persistenceNote(persistent: boolean | null): string {
   return persistent ? " · persistent" : " · best-effort: the browser may clear it under storage pressure";
 }
 
-/** Where pages are kept, for the panel's footer. */
+/** Where pages are kept, for the Pages heading's tooltip. */
 function storageNote(storage: StorageInfo | null, served: WorkspaceSnapshot["served"]): string {
   if (!storage) return "Opening storage…";
   switch (storage.kind) {
@@ -153,20 +153,38 @@ export function LibraryPanel({
     const q = query.trim().toLocaleLowerCase("en-US");
     return q ? pages.filter((p) => p.name.toLocaleLowerCase("en-US").includes(q)) : pages;
   }, [pages, query]);
+  const kept = storageNote(storage, served);
 
   return (
     <aside className="library" aria-label="Page library" data-print="hide">
       <div className={styles.head}>
-        <h2 className={`${styles.title} eyebrow`}>
+        <h2 className={`${styles.title} eyebrow`} title={kept}>
           Pages <span className={styles.count}>{pages.length}</span>
         </h2>
         <span className={styles.headTools}>
-          <button type="button" className="btn btn-outline" onClick={pageActions.create}>
-            + New page
+          <button
+            type="button"
+            className={styles.icon}
+            onClick={pageActions.create}
+            aria-label="New page"
+            title="New page"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3v10M3 8h10" />
+            </svg>
           </button>
           <button
             type="button"
-            className={styles.hide}
+            className={styles.icon}
             onClick={onHide}
             aria-label="Hide the page library"
             title="Hide the page library"
@@ -360,7 +378,12 @@ export function LibraryPanel({
         ) : null}
       </div>
 
-      <footer className={styles.foot}>{storageNote(storage, served)}</footer>
+      {/* Where pages are kept is the heading's tooltip; only losing them on reload stays in view. */}
+      {storage && !storage.durable ? (
+        <footer className={styles.foot} role="status">
+          {kept}
+        </footer>
+      ) : null}
     </aside>
   );
 }
