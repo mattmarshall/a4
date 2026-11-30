@@ -13,6 +13,7 @@ import type { FolderSnapshot, Slot } from "@/lib/workspace";
 import { ENGLISH, formatByteLimit } from "../analysis-copy";
 import { LETTER_STATE_LABEL, OUTCOME_WORD, stackProblems, stackUse } from "../desk-copy";
 import styles from "../LibraryPanel.module.css";
+import { MenuItem, RowMenu } from "../Menu";
 import { formatSize, otherSlot, type Placement, relativeTime, slotOf } from "./shared";
 
 export interface FolderActions {
@@ -146,16 +147,20 @@ function FileRow({
         </span>
         {slot ? <span className={styles.badge}>{compare ? slot.toUpperCase() : "open"}</span> : null}
       </button>
-      <div className={styles.actions}>
-        {compare ? (
-          <button type="button" onClick={() => onOpen(ref, otherSlot(activeSlot))}>
-            Open in {otherSlot(activeSlot).toUpperCase()}
-          </button>
-        ) : null}
-        <button type="button" onClick={() => onDuplicate(ref)} title="Copy into a new library page">
-          Duplicate to library
-        </button>
-      </div>
+      <RowMenu label={`Actions for ${file.path}`} className={styles.more}>
+        {(close) => (
+          <>
+            {compare ? (
+              <MenuItem close={close} onSelect={() => onOpen(ref, otherSlot(activeSlot))}>
+                Open in {otherSlot(activeSlot).toUpperCase()}
+              </MenuItem>
+            ) : null}
+            <MenuItem close={close} onSelect={() => onDuplicate(ref)} title="Copy into a new library page">
+              Duplicate to library
+            </MenuItem>
+          </>
+        )}
+      </RowMenu>
     </li>
   );
 }
@@ -218,11 +223,13 @@ function LetterRow({
         </span>
         {slot ? <span className={styles.badge}>{placement.compare ? slot.toUpperCase() : "open"}</span> : null}
       </button>
-      <div className={styles.actions}>
-        <button type="button" onClick={() => onDuplicate(ref)} title="Copy into a new library page">
-          Duplicate to library
-        </button>
-      </div>
+      <RowMenu label={`Actions for ${letterName(file.path)}`} className={styles.more}>
+        {(close) => (
+          <MenuItem close={close} onSelect={() => onDuplicate(ref)} title="Copy into a new library page">
+            Duplicate to library
+          </MenuItem>
+        )}
+      </RowMenu>
     </li>
   );
 }

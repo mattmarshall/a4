@@ -838,6 +838,27 @@
     cursor: not-allowed;
   }
 
+  /* A row's ⋮ menu: fixed over the page, placed by RowMenu beside its button,
+     only as wide as its commands, which need no room for a check. */
+  .menu-list[data-row] {
+    position: fixed;
+    top: auto;
+    right: auto;
+    width: max-content;
+    min-width: 160px;
+    max-width: calc(100vw - 16px);
+    padding: 4px;
+  }
+
+  .menu-list[data-row] .menu-item {
+    padding: 6px 10px;
+    font-size: var(--text-13);
+  }
+
+  .menu-item[data-danger] {
+    color: var(--crit);
+  }
+
   .zoom-value.btn {
     min-width: 52px;
     justify-content: center;

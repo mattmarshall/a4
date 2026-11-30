@@ -21,6 +21,7 @@ import type { FolderSnapshot, Slot, StorageInfo, WorkspaceSnapshot } from "@/lib
 import { FolderSection, type FolderActions } from "./library/FolderSection";
 import { libraryConfirm } from "./library-copy";
 import { type LibraryActions, LibrarySwitch } from "./library/LibrarySwitch";
+import { MenuItem, RowMenu } from "./Menu";
 import { formatSize, type Placement, relativeTime, slotOf, otherSlot } from "./library/shared";
 import styles from "./LibraryPanel.module.css";
 
@@ -116,6 +117,7 @@ export function LibraryPanel({
   activeSlot,
   saveRequest,
   onOpen,
+  onHide,
   pageActions,
   libraryActions,
   folderActions,
@@ -134,6 +136,8 @@ export function LibraryPanel({
   /** "Save to folder…" was chosen for this library page. */
   saveRequest: { readonly name: string } | null;
   onOpen: (ref: PageRef, slot: Slot) => void;
+  /** Hide the panel; the top bar's Pages button shows it again. */
+  onHide: () => void;
   pageActions: PageActions;
   libraryActions: LibraryActions;
   folderActions: FolderActions;
@@ -156,9 +160,33 @@ export function LibraryPanel({
         <h2 className={`${styles.title} eyebrow`}>
           Pages <span className={styles.count}>{pages.length}</span>
         </h2>
-        <button type="button" className="btn btn-outline" onClick={pageActions.create}>
-          + New page
-        </button>
+        <span className={styles.headTools}>
+          <button type="button" className="btn btn-outline" onClick={pageActions.create}>
+            + New page
+          </button>
+          <button
+            type="button"
+            className={styles.hide}
+            onClick={onHide}
+            aria-label="Hide the page library"
+            title="Hide the page library"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" />
+              <path d="M5.75 3v10M11 6 9 8l2 2" />
+            </svg>
+          </button>
+        </span>
       </div>
 
       <LibrarySwitch served={served} actions={libraryActions} />
@@ -189,37 +217,42 @@ export function LibraryPanel({
                   }}
                 />
               ) : (
-                <button
-                  type="button"
-                  className={styles.open}
-                  onClick={() => onOpen(ref, compare ? activeSlot : "a")}
-                  title={compare ? `Open in ${activeSlot.toUpperCase()}` : "Open"}
-                >
-                  <span className={styles.name}>{p.name}</span>
-                  <span className={styles.meta}>
-                    {relativeTime(p.modifiedAt, now)} · {formatSize(p.size)}
-                  </span>
-                  {slot ? <span className={styles.badge}>{compare ? slot.toUpperCase() : "open"}</span> : null}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={styles.open}
+                    onClick={() => onOpen(ref, compare ? activeSlot : "a")}
+                    title={compare ? `Open in ${activeSlot.toUpperCase()}` : "Open"}
+                  >
+                    <span className={styles.name}>{p.name}</span>
+                    <span className={styles.meta}>
+                      {relativeTime(p.modifiedAt, now)} · {formatSize(p.size)}
+                    </span>
+                    {slot ? <span className={styles.badge}>{compare ? slot.toUpperCase() : "open"}</span> : null}
+                  </button>
+                  <RowMenu label={`Actions for “${p.name}”`} className={styles.more}>
+                    {(close) => (
+                      <>
+                        {compare ? (
+                          <MenuItem close={close} onSelect={() => onOpen(ref, otherSlot(activeSlot))}>
+                            Open in {otherSlot(activeSlot).toUpperCase()}
+                          </MenuItem>
+                        ) : null}
+                        <MenuItem close={close} onSelect={() => setRenaming(p.name)}>
+                          Rename
+                        </MenuItem>
+                        <MenuItem close={close} onSelect={() => pageActions.duplicate(ref)}>
+                          Duplicate
+                        </MenuItem>
+                        <div className="menu-sep" />
+                        <MenuItem close={close} danger onSelect={() => pageActions.trash(p.name)}>
+                          Delete
+                        </MenuItem>
+                      </>
+                    )}
+                  </RowMenu>
+                </>
               )}
-              {renaming !== p.name ? (
-                <div className={styles.actions}>
-                  {compare ? (
-                    <button type="button" onClick={() => onOpen(ref, otherSlot(activeSlot))}>
-                      Open in {otherSlot(activeSlot).toUpperCase()}
-                    </button>
-                  ) : null}
-                  <button type="button" onClick={() => setRenaming(p.name)}>
-                    Rename
-                  </button>
-                  <button type="button" onClick={() => pageActions.duplicate(ref)}>
-                    Duplicate
-                  </button>
-                  <button type="button" onClick={() => pageActions.trash(p.name)}>
-                    Delete
-                  </button>
-                </div>
-              ) : null}
             </li>
           );
         })}
@@ -287,19 +320,25 @@ export function LibraryPanel({
                       deleted {relativeTime(t.trashedAt, now)} · {formatSize(t.size)}
                     </span>
                   </div>
-                  <div className={`${styles.actions} ${styles.actionsVisible}`}>
-                    <button type="button" onClick={() => pageActions.restore(t.id)}>
-                      Restore
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm(libraryConfirm.purgePage(t.name))) pageActions.purge([t.id]);
-                      }}
-                    >
-                      Delete forever
-                    </button>
-                  </div>
+                  <RowMenu label={`Actions for “${t.name}” in the trash`} className={styles.more}>
+                    {(close) => (
+                      <>
+                        <MenuItem close={close} onSelect={() => pageActions.restore(t.id)}>
+                          Restore
+                        </MenuItem>
+                        <div className="menu-sep" />
+                        <MenuItem
+                          close={close}
+                          danger
+                          onSelect={() => {
+                            if (window.confirm(libraryConfirm.purgePage(t.name))) pageActions.purge([t.id]);
+                          }}
+                        >
+                          Delete forever
+                        </MenuItem>
+                      </>
+                    )}
+                  </RowMenu>
                 </li>
               ))}
               {trash.length === 0 ? <li className={styles.empty}>Trash is empty.</li> : null}

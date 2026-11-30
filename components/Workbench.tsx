@@ -500,6 +500,7 @@ export function Workbench() {
             activeSlot={target}
             saveRequest={saveRequest}
             onOpen={(ref, slot) => openInSlot(slot, ref)}
+            onHide={() => layout.setLibrary(false)}
             pageActions={pageActions}
             libraryActions={libraryActions}
             folderActions={folderActions}
