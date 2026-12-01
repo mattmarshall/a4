@@ -14,6 +14,7 @@ import { paintPaper } from "./paper.ts";
 import { paintGrid, paintMarks, paintRulers } from "./rules.ts";
 import { paintSegments } from "./segments.ts";
 import { paintCaret, paintSelection } from "./selection.ts";
+import { paintSlots } from "./strip.ts";
 import { PAINT_THEME, type PaintTheme } from "./theme.ts";
 
 const LAYERS = [
@@ -23,6 +24,7 @@ const LAYERS = [
   paintBands,
   paintPlane,
   paintHighlights,
+  paintSlots,
   paintSelection,
   paintSegments,
   paintGlyphs,

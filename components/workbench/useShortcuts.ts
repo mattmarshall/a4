@@ -5,20 +5,33 @@
  *
  * - Cmd/Ctrl+S saves now instead of opening the browser's save dialog.
  * - F toggles focus mode when nothing editable has focus.
- * - Ctrl+. opens the margin card for the caret's row (margin-marks spec).
+ * - Ctrl+. brings the caret's line into focus, or leaves it (line-focus
+ *   spec). While a line is in focus, Alt+N and Alt+P step through lines,
+ *   Alt+G then N or P through findings, Alt+H widens to the block, and
+ *   Ctrl+G leaves. The Alt keys pass through when nothing is in focus, so
+ *   they type as usual (ñ, ©).
  * - Esc closes the innermost thing open. Menus, dialogs, and fields handle
  *   their own Esc first and mark it handled (`preventDefault`); otherwise Esc
- *   goes to `escape` (the pose panel, then focus mode).
+ *   goes to `escape` (the line focus, the page card, the pose panel, then
+ *   focus mode).
  */
 
 import { useEffect, useRef } from "react";
+import { type FocusAction, focusKey } from "./line-focus";
+
+/** How long Alt+G waits for N or P, in ms. */
+const PREFIX_MS = 1000;
 
 export interface Shortcuts {
   save(): void;
   toggleFocus(): void;
   escape(): void;
-  /** Ctrl+.: the card for the caret's row. */
-  rowCard?(): void;
+  /** The line focus: whether a line is in focus, Ctrl+., and the keys that act while one is. */
+  lineFocus?: {
+    readonly focused: boolean;
+    toggle(): void;
+    act(action: Exclude<FocusAction, "toggle" | "prefix" | "cancel">): void;
+  };
 }
 
 /** True when typing goes into a field or a sheet. */
@@ -47,6 +60,13 @@ export function useShortcuts(shortcuts: Shortcuts): void {
   });
 
   useEffect(() => {
+    // Alt+G was pressed: the next key may be N or P.
+    let prefix = false;
+    let prefixTimer: ReturnType<typeof setTimeout> | undefined;
+    const endPrefix = () => {
+      prefix = false;
+      clearTimeout(prefixTimer);
+    };
     function onKey(e: KeyboardEvent) {
       const handlers = latest.current;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
@@ -54,10 +74,29 @@ export function useShortcuts(shortcuts: Shortcuts): void {
         handlers.save();
         return;
       }
-      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === ".") {
-        e.preventDefault();
-        handlers.rowCard?.();
-        return;
+      const lineFocus = handlers.lineFocus;
+      const action = lineFocus ? focusKey(e, { focused: lineFocus.focused, prefix }) : null;
+      if (lineFocus && action) {
+        if (action === "cancel") {
+          endPrefix();
+        } else if (action === "prefix") {
+          e.preventDefault();
+          endPrefix();
+          prefix = true;
+          prefixTimer = setTimeout(endPrefix, PREFIX_MS);
+          return;
+        } else if (action === "toggle") {
+          e.preventDefault();
+          endPrefix();
+          lineFocus.toggle();
+          return;
+        } else if (!(action === "leave" && e.key === "Escape")) {
+          // Esc goes the usual way below, so a menu or a dialog closes first.
+          e.preventDefault();
+          endPrefix();
+          lineFocus.act(action);
+          return;
+        }
       }
       if (e.key === "Escape") {
         if (!e.defaultPrevented && !inDialog(e)) handlers.escape();
@@ -75,6 +114,9 @@ export function useShortcuts(shortcuts: Shortcuts): void {
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      endPrefix();
+    };
   }, []);
 }

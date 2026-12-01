@@ -59,7 +59,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm a4 serve <folder> [--port <n>] [--origin <url>] [--new-token]` | Serve a library of Markdown files to A4 on this machine (see "Served library") |
 | `pnpm a4 plugin keygen \| pack \| verify` | Make signing keys, and pack and check plugin packages (see "Third-party plugins") |
 | `node --env-file=.env.local scripts/fit-smoke.ts [out.md] [--rows N]` | One real Fit to page run against Claude with your key (a few cents). `--rows` shrinks the page |
-| `node scripts/screenshots.ts capture <dir> [--url <origin>]` | Capture 31 fixed views of a running server (default `pnpm start` on port 4173) in headless Chrome, in light and dark: Single, Compare, both drawers, focus mode, each margin stack on the page, the prose pages, and print to PDF. Keep captures under `.screenshots/` (ignored by git) |
+| `node scripts/screenshots.ts capture <dir> [--url <origin>]` | Capture 33 fixed views of a running server (default `pnpm start` on port 4173) in headless Chrome, in light and dark: Single, Compare, both drawers, focus mode, a line in focus, each margin stack on the page, the prose pages, and print to PDF. Keep captures under `.screenshots/` (ignored by git) |
 | `node scripts/screenshots.ts compare <a> <b>` | Compare two captures pixel by pixel, and their PDF page counts. Writes `<view>.diff.png` for each view that differs, and exits 1 |
 | `pnpm run deploy` | Deploy the Worker to Cloudflare (see below). Use `run`: bare `pnpm deploy` is a built-in pnpm command |
 
@@ -170,15 +170,42 @@ other control is one click away.
     desk lamp, or in 2D without it, and loads on first use.
   - **Markers:** Shown, Muted (gray and faint), or Hidden (no row marks; the
     page mark stays).
-  - **Cards:** hover a mark, or press **Ctrl+.** on a row, for that line's
-    card. It shows the stack's reading first, then the other stacks', then
-    the findings. **Go to row N** follows a restatement or duplicate,
+  - **Cards:** a row's card is the caption of its line focus (below). It
+    shows the stack's reading first, then the other stacks', then the
+    findings. **Go to row N** brings a restated or duplicated row into focus,
     **Mark "word"** highlights a repeated word across the page, and **Show
     on the page** applies the stack's lens to the whole page (Structure,
-    Tokens, Repetition, or the changes wash). While a card is open, its row
-    previews that lens. Esc closes it.
+    Tokens, Repetition, or the changes wash). While a row is in focus, it
+    previews that lens.
   - **The page mark**, above the marks, shows rows used. Hover it for rows,
     tokens, the verdict, changed lines, and rows with findings.
+- **Line focus**: rest the pointer on a row's mark, or press **Ctrl+.** on a
+  row, and that line lifts off the page (line-focus spec).
+  - **The strip:** the line rises as a strip, square to the screen whatever
+    the pose, its cells at least 1.5 times their size on the page. It's
+    repainted sharp and lit by the desk lamp. It casts a shadow on the hollow
+    it left, and pale brass faces join it to that hollow. In Flat, it rises
+    over the page the same way.
+  - **Related lines:** a line it duplicates or restates rises beside it,
+    smaller. In Compare, the matching line on the other sheet rises too.
+  - **The pause:** a line comes up once the pointer has rested on its mark
+    for 200 ms, so sweeping across the margin brings nothing up. While one
+    is up, another mark takes over after 100 ms. It drops 150 ms after the
+    pointer leaves the marks and the caption.
+  - **The caption:** the row's card, on the side of the strip away from its
+    slot.
+  - **Keys:** **Ctrl+.** brings the caret's line into focus, or leaves it.
+    While a line is in focus:
+    - **Alt+N** and **Alt+P** step to the next or previous line with text;
+    - **Alt+G**, then **N** or **P**, jumps to the next or previous line
+      with a finding;
+    - **Alt+H** widens the focus to the paragraph around the caret;
+    - **Ctrl+G** or **Esc** leaves.
+
+    The focus follows the caret, so the arrow keys move it too. With nothing
+    in focus, the Alt keys type as usual (ñ, ©).
+  - **Pressing the strip** puts the caret in that line, at the cell you
+    pressed.
 - **Inspector**: the analysis on the right, in sections:
   - Verdict, The page, and Findings start open.
   - Shape, Most repeated, and Models start closed.
@@ -225,6 +252,18 @@ other control is one click away.
   the semantic model's findings, changes against a reference, and findings),
   and each stack's tone per row. The app colors the tones from
   `PALETTE.deco`, and one painter (`paintMarks`) draws them in 3D and Flat.
+- **Line focus** (`lib/render/focus/`, `components/workbench/line-focus.ts`):
+  - **Layout:** each strip's rectangle is decided on screen first, clear of
+    its slot and fitted to the canvas.
+  - **3D:** the renderer lifts the rectangle to one depth, 40 mm nearer the
+    eye than the slot, so it stands square to the screen. It draws the strip,
+    its shadow, and its side faces in the paper's own pass and depth buffer.
+  - **Flat:** a 2D layer draws the same rectangle.
+  - **The strip's texture:** the page's own layers, painted at the strip's
+    size.
+  - **Motion:** strips rise and sink on the reel's spring.
+  - **The app:** the Workbench decides what's in focus, from the hover pause
+    and the keys.
 - **Styles** (`app/globals.css`, and a `*.module.css` beside each panel):
   - Every rule sits in a cascade layer, lowest first: Tailwind's `theme`,
     `tokens`, `base` (Tailwind's preflight, then ours), `components`,
@@ -312,15 +351,24 @@ the sheet under another tag too; each extra name gets its own subclass.
   gray gauge otherwise. The wrong number of rows throws a `RangeError`, and
   `clearMarks()` goes back to the gauge. `markBounds(row)` (or `"page"`)
   gives a mark's box in client coordinates.
+- **Foci**: `setFoci(text, [{ rows: [first, last], emphasis }])` lifts runs
+  of `text`'s rows into focus while the sheet holds `text`. `emphasis` is
+  `"primary"` or `"related"`, at most one primary and three foci in all.
+  Each run rises as a strip, square to the screen, joined to the hollow it
+  left, in 3D and Flat. A run outside the grid, or too many, throws a
+  `RangeError`. `clearFoci()` lets them sink back. `stripBounds()` gives the
+  settled primary strip's box in client coordinates, and a press on a strip
+  puts the caret in its row.
 - **Highlights**: `setHighlights(text, [{ start, end }])` washes those spans
   in brass under the glyphs, in any lens, while the sheet holds `text`;
   `clearHighlights()` removes them.
 - **Events**, all composed so they cross the shadow boundary: `input` on
   every edit, `a4-focus`, `a4-render` (`"3d"` or `"flat"` once settled),
   `a4-viewchange` (`{ tilt, turn }` after a drag on the desk),
-  `a4-posechange` (the pose after `fold()`), and `a4-mark`
+  `a4-posechange` (the pose after `fold()`), `a4-mark`
   (`{ target, row, bounds }` when the pointer reaches a row's mark, the page
-  mark, or leaves them, in either rendering).
+  mark, or leaves them, in either rendering), and `a4-strip` (the primary
+  strip's box once it settles or moves, or null when it goes).
 - **Styling hooks**: `--a4-font`, `--a4-desk`, `--a4-3d-height`,
   `--a4-radius`, and `--a4-shadow`. `--a4-desk` is a `#rrggbb` color behind
   the 3D sheet, or `transparent` to show the page under it, as the workbench

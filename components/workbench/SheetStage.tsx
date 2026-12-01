@@ -9,7 +9,15 @@
 
 import { useState, type CSSProperties, type ReactNode, type RefCallback, type RefObject } from "react";
 import type { Analysis } from "@/lib/analysis";
-import { type A4MarkDetail, type A4Plane, type LensAttr, FLAT, type Pose } from "@/lib/render";
+import {
+  type A4Bounds,
+  type A4Focus,
+  type A4MarkDetail,
+  type A4Plane,
+  type LensAttr,
+  FLAT,
+  type Pose,
+} from "@/lib/render";
 import type { PageSpec } from "@/lib/page";
 import { decodeRef, encodeRef, libraryRef, type PageRef, type PageSummary } from "@/lib/persist";
 import type { FolderSnapshot, Slot } from "@/lib/workspace";
@@ -124,6 +132,10 @@ export interface SheetStageProps {
   marksMode?: "shown" | "muted" | "hidden" | undefined;
   /** The pointer reached a sheet's mark, or left its marks. */
   onMark?: (slot: Slot, detail: A4MarkDetail) => void;
+  /** Each sheet's rows lifted into focus (line-focus spec). */
+  foci?: Readonly<Record<Slot, { readonly text: string; readonly foci: readonly A4Focus[] } | null>>;
+  /** The primary strip on sheet `slot` settled, moved, or went (null). */
+  onStrip?: (slot: Slot, bounds: A4Bounds | null) => void;
   /**
    * The letter view: word captions, the line under the opened letter, and
    * the camera facing the reader. The stage's own camera isn't changed, so
@@ -215,6 +227,8 @@ export function SheetStage(props: SheetStageProps) {
                   marksMode={props.marksMode}
                   highlights={props.margins?.[slot].highlights}
                   onMark={(detail) => props.onMark?.(slot, detail)}
+                  foci={props.foci?.[slot] ?? null}
+                  onStrip={(bounds) => props.onStrip?.(slot, bounds)}
                   render={render}
                   pose={poses[slot]}
                   tilt={camera.tilt}

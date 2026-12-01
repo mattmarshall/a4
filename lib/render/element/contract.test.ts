@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ATTRIBUTES, modelLens, OBSERVED_ATTRIBUTES, parseLensAttr, toAttributes } from "./contract.ts";
+import { ATTRIBUTES, checkFoci, modelLens, OBSERVED_ATTRIBUTES, parseLensAttr, toAttributes } from "./contract.ts";
 
 test("the element observes every attribute in the table, once", () => {
   assert.deepEqual(OBSERVED_ATTRIBUTES, [
@@ -84,4 +84,21 @@ test("the wrapper's attributes come from the table", () => {
   assert.equal(ATTRIBUTES.tilt.parse(attrs.get("tilt") ?? null), 40);
   assert.equal(ATTRIBUTES.zoom.parse(attrs.get("zoom") ?? null), null);
   assert.equal(ATTRIBUTES.grid.parse(attrs.get("grid") ?? null), false);
+});
+
+test("foci are checked against the text's grid", () => {
+  const line = (first: number, last = first, emphasis: "primary" | "related" = "primary") => ({
+    rows: [first, last] as const,
+    emphasis,
+  });
+  assert.doesNotThrow(() => checkFoci([line(0), line(4, 6, "related")], 10));
+  assert.throws(() => checkFoci([line(10)], 10), RangeError, "a row past the grid");
+  assert.throws(() => checkFoci([line(-1)], 10), RangeError, "a negative row");
+  assert.throws(() => checkFoci([line(5, 4)], 10), RangeError, "rows out of order");
+  assert.throws(() => checkFoci([line(1), line(2)], 10), RangeError, "two primaries");
+  assert.throws(
+    () => checkFoci([line(1), line(2, 2, "related"), line(3, 3, "related"), line(4, 4, "related")], 10),
+    RangeError,
+    "more than 3",
+  );
 });

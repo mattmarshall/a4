@@ -9,11 +9,13 @@ import { SHEET_STYLE } from "../element/style.ts";
 import { PALETTE } from "../palette.ts";
 import type { PaintSettings } from "./frame.ts";
 import { HEAT_MAX_ALPHA, heatFill } from "./heat.ts";
-import { pageModel, withMarks, type MarksMode, type PagePlane, type PaintMarks } from "./model.ts";
+import { slotRegion } from "../focus/layout.ts";
+import { pageModel, withMarks, withSlots, type MarksMode, type PagePlane, type PaintMarks } from "./model.ts";
 import { paintPage } from "./page.ts";
 import type { Paint2D, PaintSurface } from "./paint2d.ts";
 import { printRows } from "./print.ts";
 import { markAt, markGeometry } from "./rules.ts";
+import { paintStrip } from "./strip.ts";
 import { PAINT_THEME } from "./theme.ts";
 
 const T = PRESETS.terminal;
@@ -361,4 +363,53 @@ test("markAt: the marks' column hits a row's mark, above row 1 the page mark, el
   assert.equal(markAt(T.marginX + 10, T.marginY + 5.5 * T.cellH, T, 60), null, "the text isn't a mark");
   assert.equal(markAt(x, T.marginY + 70 * T.cellH, T, 60), null, "past the rows laid out");
   assert.ok(g.right <= T.paperW, "the marks fit inside the paper");
+});
+
+const FOCUS_TEXT =
+  "Where it stands.\nrate_limits.enabled is on for 50% of API keys.\nOne problem: retries ignore Retry-After.\n";
+
+test("a strip's canvas is its run's region at the requested cell height", () => {
+  const region = slotRegion(T, [1, 1], 47);
+  const model = withSlots(pageModel(FOCUS_TEXT, T, "ink"), [region]);
+  const cellPx = 24;
+  const { surface, ops } = recording();
+  paintStrip(surface, model, region, { ...SETTINGS, pxPerMm: cellPx / T.cellH });
+  const k = cellPx / T.cellH;
+  assert.equal(surface.width, Math.round(region.w * k));
+  assert.equal(surface.height, Math.round(region.h * k));
+  // Row 1's glyphs land inside the strip; row 0's and row 2's fall off it.
+  const texts = ops.filter((o) => o.op === "fillText");
+  const inside = texts.filter((o) => {
+    const y = Number(o.args[2]);
+    return y >= 0 && y <= surface.height;
+  });
+  assert.ok(inside.length > 0, "row 1's text is painted");
+  assert.ok(inside.every((o) => String(o.args[0]).length > 0));
+  assert.ok(!ops.some((o) => o.op === "fillRect" && o.fill === PAINT_THEME.slot.fill), "a strip paints no hollow");
+});
+
+test("a lens on the focused row shows in its strip", () => {
+  const model = pageModel(FOCUS_TEXT, T, "structure", undefined, 1);
+  const region = slotRegion(T, [1, 1], 47);
+  const { surface, ops } = recording();
+  paintStrip(surface, model, region, { ...SETTINGS, pxPerMm: 6 });
+  const bands = ops.filter((o) => o.op === "fillRect" && Object.values(PAINT_THEME.bands).includes(o.fill as never));
+  assert.equal(bands.length, 1, "the focused row's band");
+  const y = Number(bands[0]?.args[1]);
+  assert.ok(y >= 0 && y < surface.height);
+});
+
+test("a slot darkens its rows' band on the page, and no other rows", () => {
+  const region = slotRegion(T, [1, 1], 47);
+  const model = withSlots(pageModel(FOCUS_TEXT, T, "ink"), [region]);
+  const { surface, ops } = recording();
+  paintPage(surface, model, SETTINGS);
+  const hollow = fills(ops, PAINT_THEME.slot.fill);
+  assert.equal(hollow.length, 1);
+  const [x, y, w, h] = (hollow[0]?.args ?? []).map(Number);
+  assert.ok(near(x ?? 0, region.x * K) && near(y ?? 0, region.y * K));
+  assert.ok(near(w ?? 0, region.w * K) && near(h ?? 0, region.h * K));
+  // It stays within row 1's band, with a little paper around it.
+  assert.ok((y ?? 0) > cell(0, 0).y && (y ?? 0) + (h ?? 0) < cell(2, 0).y + T.cellH * K);
+  assert.ok(fills(ops, PAINT_THEME.slot.edge).every((o) => Number(o.args[1]) === y));
 });

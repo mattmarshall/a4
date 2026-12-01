@@ -14,6 +14,7 @@ export {
   toAttributes,
   type A4AttributeName,
   type A4Bounds,
+  type A4Focus,
   type A4Highlight,
   type A4MarkDetail,
   type A4Marks,

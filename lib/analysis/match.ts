@@ -7,11 +7,20 @@
 
 /** Which lines of `after` have a match in `before`, by a longest common subsequence of whole lines. */
 export function matchedLines(before: readonly string[], after: readonly string[]): boolean[] {
-  const matched = new Array<boolean>(after.length).fill(false);
+  return lineMatches(before, after).map((m) => m !== null);
+}
+
+/**
+ * For each line of `after`, the line of `before` it matches, or null, by a
+ * longest common subsequence of whole lines (the line focus's related line
+ * in Compare).
+ */
+export function lineMatches(before: readonly string[], after: readonly string[]): (number | null)[] {
+  const matched = new Array<number | null>(after.length).fill(null);
   // Lines shared at the start and the end match without the table.
   let head = 0;
   while (head < before.length && head < after.length && before[head] === after[head]) {
-    matched[head] = true;
+    matched[head] = head;
     head++;
   }
   let tail = 0;
@@ -20,7 +29,7 @@ export function matchedLines(before: readonly string[], after: readonly string[]
     tail < after.length - head &&
     before[before.length - 1 - tail] === after[after.length - 1 - tail]
   ) {
-    matched[after.length - 1 - tail] = true;
+    matched[after.length - 1 - tail] = before.length - 1 - tail;
     tail++;
   }
   const b = before.slice(head, before.length - tail);
@@ -42,7 +51,7 @@ export function matchedLines(before: readonly string[], after: readonly string[]
   let j = 0;
   while (i < b.length && j < a.length) {
     if (b[i] === a[j]) {
-      matched[head + j] = true;
+      matched[head + j] = head + i;
       i++;
       j++;
     } else if ((lengths[(i + 1) * w + j] ?? 0) >= (lengths[i * w + j + 1] ?? 0)) {

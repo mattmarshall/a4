@@ -26,4 +26,5 @@ export {
 } from "./readout.ts";
 export type { Tone } from "./signals.ts";
 export { isSyntaxAt } from "./syntax.ts";
+export { lineMatches } from "./match.ts";
 export { termRanges } from "./terms.ts";

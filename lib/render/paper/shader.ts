@@ -16,7 +16,8 @@
  * they overlap, and where folds overlap.
  */
 
-export const PAPER_WGSL = /* wgsl */ `
+/** The uniform block both the paper's and the line focus's shaders read. */
+const UNIFORMS_WGSL = /* wgsl */ `
 struct Uniforms {
   viewProj: mat4x4f,
   eye: vec4f,
@@ -24,8 +25,12 @@ struct Uniforms {
   shadow: vec4f,     // x: how dark lifted paper's shadow is; y: how dark the contact shadow is
   paper: vec4f,      // xy: the sheet's width and height in mm
   footprint: vec4f,  // where the sheet rests: x0, z0, x1, z1 in mm; x1 < x0 when it doesn't
+  brass: vec4f,      // rgb: the desk style's brass
 };
+`;
 
+export const PAPER_WGSL = /* wgsl */ `
+${UNIFORMS_WGSL}
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var pageTex: texture_2d<f32>;
 @group(0) @binding(2) var pageSampler: sampler;
@@ -179,5 +184,89 @@ fn fsContact(in: ContactOut) -> @location(0) vec4f {
   let tight = exp(-d / 0.7) * 0.6;
   let soft = exp(-d / 4.0) * 0.4;
   return vec4f(0.0, 0.0, 0.0, U.shadow.y * (tight + soft));
+}
+`;
+
+/**
+ * The line focus (line-focus spec), drawn after the paper in the same pass
+ * and depth buffer. Each strip's vertices (scene.ts, `focusVertices`) come in
+ * three parts:
+ * 1. `fsStripShadow`: the strip's shadow on its slot, soft at the edges.
+ * 2. `fsStrip`: the strip, textured with the row repainted at its size, lit
+ *    by the lamp as the paper is, with a stronger sheen and a brass rule.
+ * 3. `fsFace`: four pale brass side faces from the slot's edges to the
+ *    strip's, with a brighter line along each edge that joins them.
+ * Group 1 holds the strip's own texture.
+ */
+export const FOCUS_WGSL = /* wgsl */ `
+${UNIFORMS_WGSL}
+@group(0) @binding(0) var<uniform> U: Uniforms;
+@group(0) @binding(2) var pageSampler: sampler;
+@group(1) @binding(0) var stripTex: texture_2d<f32>;
+
+struct FocusIn {
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) alpha: f32,
+};
+
+struct FocusOut {
+  @builtin(position) position: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) normal: vec3f,
+  @location(2) world: vec3f,
+  @location(3) alpha: f32,
+};
+
+@vertex
+fn vsFocus(in: FocusIn) -> FocusOut {
+  var out: FocusOut;
+  out.position = U.viewProj * vec4f(in.position, 1.0);
+  out.uv = in.uv;
+  out.normal = in.normal;
+  out.world = in.position;
+  out.alpha = in.alpha;
+  return out;
+}
+
+@fragment
+fn fsStrip(in: FocusOut) -> @location(0) vec4f {
+  let page = textureSample(stripTex, pageSampler, in.uv).rgb;
+  let px = fwidth(in.uv);
+  let view = normalize(U.eye.xyz - in.world);
+  var n = normalize(in.normal);
+  if (dot(n, view) < 0.0) { n = -n; }
+  // The paper's light (shader.ts, fsPaper), without its tooth: key, fill, and sheen.
+  let l = normalize(U.lightDir.xyz);
+  let ndl = dot(n, l);
+  let key = mix(max(ndl, 0.0), max((ndl + 0.35) / 1.35, 0.0), 0.25);
+  let sky = 0.5 + 0.5 * n.y;
+  let light = vec3f(1.0, 0.985, 0.955) * 0.62 * key + vec3f(0.93, 0.95, 1.0) * (0.32 + 0.12 * sky);
+  let halfway = normalize(l + view);
+  // It catches the lamp: a broader, brighter sheen than the paper's.
+  let sheen = pow(max(dot(n, halfway), 0.0), 16.0) * 0.08;
+  var color = page * light + vec3f(sheen);
+  // A hairline brass rule round the edge, a pixel or so wide.
+  let d = min(min(in.uv.x, 1.0 - in.uv.x) / max(px.x, 1e-5), min(in.uv.y, 1.0 - in.uv.y) / max(px.y, 1e-5));
+  let rule = 1.0 - smoothstep(0.6, 1.6, d);
+  color = mix(color, U.brass.rgb * (0.7 + 0.5 * key) + vec3f(sheen), rule * 0.85);
+  return vec4f(color, 1.0);
+}
+
+@fragment
+fn fsFace(in: FocusOut) -> @location(0) vec4f {
+  let px = fwidth(in.uv);
+  // u runs across the face, from one joining edge to the other.
+  let d = min(in.uv.x, 1.0 - in.uv.x) / max(px.x, 1e-5);
+  let line = 1.0 - smoothstep(0.5, 1.5, d);
+  let a = clamp(in.alpha * (1.0 + 1.6 * line), 0.0, 1.0);
+  return vec4f(U.brass.rgb * a, a);
+}
+
+@fragment
+fn fsStripShadow(in: FocusOut) -> @location(0) vec4f {
+  let soft = smoothstep(0.0, 0.12, min(in.uv.x, 1.0 - in.uv.x)) * smoothstep(0.0, 0.3, min(in.uv.y, 1.0 - in.uv.y));
+  return vec4f(0.0, 0.0, 0.0, in.alpha * soft);
 }
 `;

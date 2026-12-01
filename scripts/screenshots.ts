@@ -41,11 +41,27 @@ interface View {
   readonly settings?: Readonly<Record<string, string>>;
   /** Keys to press once the page is ready. */
   readonly keys?: readonly string[];
+  /** A script to run in the page after the keys, awaited. */
+  readonly script?: string;
   /** Render with print media, and print to PDF too. */
   readonly print?: boolean;
 }
 
 const FLAT = { render: "flat" } as const;
+
+/** The line focus (line-focus spec): the caret on the first line with text from line 9 on, then Ctrl+. */
+const LINE_FOCUS = `(async () => {
+  const sheet = document.querySelector("a4-sheet");
+  const lines = sheet.value.split("\\n");
+  let line = lines.findIndex((l, i) => i >= 8 && l.trim());
+  if (line < 0) line = 0;
+  const at = lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
+  sheet.focus();
+  sheet.setSelectionRange(at, at);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", code: "Period", ctrlKey: true, bubbles: true }));
+  await new Promise((r) => setTimeout(r, 800));
+  return true;
+})()`;
 const COMPARE = { render: "flat", mode: "compare" } as const;
 
 function both(base: Omit<View, "name" | "scheme">, name: string): View[] {
@@ -66,6 +82,7 @@ const VIEWS: readonly View[] = [
     "drawer-inspector-900",
   ),
   ...both({ path: "/", width: 1440, height: 900, settings: FLAT, keys: ["f"] }, "focus-1440"),
+  ...both({ path: "/", width: 1440, height: 900, settings: FLAT, script: LINE_FOCUS }, "line-focus"),
   // Each margin stack, shown on the page (its lens, and its marks).
   ...(["shape", "cost", "repetition"] as const).flatMap((stack) =>
     both(
@@ -273,6 +290,7 @@ async function captureView(cdp: Cdp, origin: string, view: View, dir: string): P
       }
       await sleep(400);
     }
+    if (view.script) await evaluate(cdp, sessionId, view.script);
     const out: { pdfPages?: number } = {};
     if (view.print) {
       await cdp.send(

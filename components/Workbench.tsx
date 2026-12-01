@@ -9,7 +9,6 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeImport, MAX_IMPORT_FILE_BYTES } from "@/lib/archive";
-import { layoutRows } from "@/lib/page";
 import type { A4MarkDetail } from "@/lib/render";
 import {
   type ModelCard,
@@ -67,6 +66,7 @@ import { DocTitle, Topbar } from "./workbench/Topbar";
 import { useAnalysis } from "./workbench/useAnalysis";
 import { useLayout } from "./workbench/useLayout";
 import { lensSources } from "./workbench/model-lens";
+import { useLineFocus } from "./workbench/useLineFocus";
 import { useMarginMarks } from "./workbench/useMarginMarks";
 import { useModelLens } from "./workbench/useModelLens";
 import { usePendingConsent } from "./workbench/usePendingConsent";
@@ -127,7 +127,7 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const [saveRequest, setSaveRequest] = useState<{ name: PageName; slot: Slot } | null>(null);
   const sheetA = useRef<A4SheetHandle>(null);
   const sheetB = useRef<A4SheetHandle>(null);
-  const handles = { a: sheetA, b: sheetB };
+  const handles = useMemo(() => ({ a: sheetA, b: sheetB }), []);
 
   const { setMode, setActive } = layout;
   // A share link's pages show read-only in place of the reader's own (see stage.ts).
@@ -432,7 +432,8 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const { setLetterChrome } = layout;
   useEffect(() => setLetterChrome(letterView), [letterView, setLetterChrome]);
 
-  // The margin marks: each sheet's readout, marks, lens, and the open card (margin-marks spec).
+  // The margin marks: each sheet's readout, marks, lens, and the page card (margin-marks spec).
+  const [focusedRow, setFocusedRow] = useState<{ slot: Slot; row: number } | null>(null);
   const margin = useMarginMarks({
     texts: { a: slots.a.text, b: slots.b.text },
     specs: { a: specA, b: specB },
@@ -442,27 +443,44 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     showChanges,
     semantic: modelLens.semantic,
     restateAt: RESTATE_SIMILARITY,
+    focused: focusedRow,
     model: { active: modelLens.active !== null, lens: modelLens.sheetLens, planes: modelLens.planes },
   });
-  const { closeCard, openCard } = margin;
+  const { closeCard, openCard, ringRow } = margin;
+
+  // The line focus: the line lifted off the page, by hovering its mark or by the keys (line-focus spec).
+  const semanticA = margin.readouts.a.semantic;
+  const semanticB = margin.readouts.b.semantic;
+  const restateAt = useMemo(
+    () => ({ a: semanticA ? RESTATE_SIMILARITY : null, b: semanticB ? RESTATE_SIMILARITY : null }),
+    [semanticA, semanticB],
+  );
+  const lineFocus = useLineFocus({
+    texts: { a: slots.a.text, b: slots.b.text },
+    specs: { a: specA, b: specB },
+    readouts: margin.readouts,
+    compare,
+    restateAt,
+    hover: margin.marksMode !== "hidden",
+    active: target,
+    handles,
+  });
+  const focusSlot = lineFocus.focus?.slot ?? null;
+  const focusRow = lineFocus.focus?.row ?? null;
+  useEffect(() => {
+    setFocusedRow((f) => {
+      if (focusSlot === null || focusRow === null) return null;
+      return f?.slot === focusSlot && f.row === focusRow ? f : { slot: focusSlot, row: focusRow };
+    });
+    // The ring Go to row left goes with the focus.
+    if (focusSlot === null) ringRow("a", null);
+  }, [focusSlot, focusRow, ringRow]);
+
   /** The pointer reached a mark on sheet `slot`, or left its marks. */
   function onMark(slot: Slot, detail: A4MarkDetail) {
-    if (detail.target === null || !detail.bounds) {
-      margin.closeSoon();
-      return;
-    }
-    openCard({ slot, kind: detail.target, row: detail.row, bounds: detail.bounds });
-  }
-  /** Ctrl+.: the card for the caret's row on the active sheet. */
-  function openCaretCard() {
-    const handle = handles[target].current;
-    const offset = handle?.caretOffset();
-    if (!handle || offset === null || offset === undefined) return;
-    const rows = layoutRows(slots[target].text, stage.specs[target].cols);
-    let row = rows.findIndex((r) => offset >= r.start && offset <= r.end);
-    if (row < 0) row = Math.max(0, rows.length - 1);
-    const bounds = handle.markBounds(row);
-    if (bounds) openCard({ slot: target, kind: "row", row, bounds });
+    lineFocus.onMark(slot, detail);
+    if (detail.target === "page" && detail.bounds) openCard({ slot, kind: "page", row: null, bounds: detail.bounds });
+    else margin.closeSoon();
   }
 
   useShortcuts({
@@ -475,10 +493,11 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
       if (!letterView) layout.setFocus(!layout.focus);
     },
     escape: () => {
-      if (margin.card) closeCard();
+      if (lineFocus.focus) lineFocus.leave();
+      else if (margin.card) closeCard();
       else layout.dismiss();
     },
-    rowCard: openCaretCard,
+    lineFocus: { focused: lineFocus.focus !== null, toggle: lineFocus.toggle, act: lineFocus.act },
   });
 
   async function seal(verdict: SealVerdict, reason: string, name: string): Promise<string | null> {
@@ -688,6 +707,8 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           margins={margin.sheets}
           marksMode={margin.marksMode}
           onMark={onMark}
+          foci={lineFocus.foci}
+          onStrip={lineFocus.onStrip}
           deskLead={
             letterView
               ? null
@@ -761,25 +782,25 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           ) : null}
         </SheetStage>
 
-        {margin.card?.kind === "row" &&
-        margin.card.row !== null &&
-        margin.readouts[margin.card.slot].rows[margin.card.row] ? (
+        {lineFocus.caption && margin.readouts[lineFocus.caption.slot].rows[lineFocus.caption.row] ? (
           <RowCard
-            row={margin.readouts[margin.card.slot].rows[margin.card.row] as RowReading}
+            row={margin.readouts[lineFocus.caption.slot].rows[lineFocus.caption.row] as RowReading}
             stack={margin.effectiveStack}
-            cols={stage.specs[margin.card.slot].cols}
-            reference={margin.referenceKind(margin.card.slot)}
-            restateAt={margin.readouts[margin.card.slot].semantic ? RESTATE_SIMILARITY : null}
-            bounds={margin.card.bounds}
-            marked={margin.marked?.slot === margin.card.slot ? margin.marked.term : null}
+            cols={stage.specs[lineFocus.caption.slot].cols}
+            reference={margin.referenceKind(lineFocus.caption.slot)}
+            restateAt={restateAt[lineFocus.caption.slot]}
+            bounds={lineFocus.caption.bounds}
+            place={lineFocus.caption.place}
+            marked={margin.marked?.slot === lineFocus.caption.slot ? margin.marked.term : null}
             onPage={letterView ? showChanges : margin.onPage}
-            onEnter={margin.keepOpen}
-            onLeave={margin.closeSoon}
+            onEnter={lineFocus.captionEnter}
+            onLeave={lineFocus.captionLeave}
             onGoTo={(row) => {
-              const slot = margin.card?.slot ?? target;
-              margin.goTo(row, handles[slot].current?.markBounds(row) ?? null);
+              const from = lineFocus.caption;
+              if (from) ringRow(from.slot, from.row);
+              lineFocus.goTo(row);
             }}
-            onMark={(term) => margin.card && margin.toggleMark(margin.card.slot, term)}
+            onMark={(term) => lineFocus.caption && margin.toggleMark(lineFocus.caption.slot, term)}
             onTogglePage={() => (letterView ? setShowChanges((on) => !on) : margin.setOnPage(!margin.onPage))}
           />
         ) : null}

@@ -3,8 +3,10 @@
 /**
  * The margin's cards (margin-marks spec): a row's card, with the stack's
  * reading first, the other readings, its findings, and its actions; and the
- * page card. Each sits left of its mark, framed in the desk style, and stays
- * open while the pointer is over it.
+ * page card. The page card sits left of its mark; a row's card is the
+ * caption of its line's lifted strip (line-focus spec), beneath the strip or
+ * above it. Each is framed in the desk style, and stays open while the
+ * pointer is over it.
  */
 
 import type { CSSProperties, ReactNode } from "react";
@@ -27,23 +29,40 @@ import styles from "./MarginCards.module.css";
 
 const WIDTH = 300;
 const GAP = 12;
+/** The room a card needs above or below a strip, in CSS px. */
+const ROOM = 200;
 
-/** Left of the mark, vertically centered on it, kept inside the window. */
-function placement(bounds: A4Bounds): CSSProperties {
-  const left = Math.max(8, bounds.left - WIDTH - GAP);
-  const top = Math.max(8, Math.min(bounds.top + bounds.height / 2 - 40, window.innerHeight - 260));
-  return { left, top };
+/** Where a card sits against its box: left of a mark, or under or over a strip. */
+export type CardPlace = "beside" | "below" | "above";
+
+/** The card's position for `place`, kept inside the window. */
+function placement(bounds: A4Bounds, place: CardPlace): CSSProperties {
+  if (place === "beside") {
+    const left = Math.max(8, bounds.left - WIDTH - GAP);
+    const top = Math.max(8, Math.min(bounds.top + bounds.height / 2 - 40, window.innerHeight - 260));
+    return { left, top };
+  }
+  // Aligned to the strip's left edge, on the side asked for unless there's no room for a card there.
+  const left = Math.max(8, Math.min(bounds.left, window.innerWidth - WIDTH - 8));
+  const roomAbove = bounds.top - GAP;
+  const roomBelow = window.innerHeight - (bounds.top + bounds.height + GAP);
+  const below =
+    place === "below" ? roomBelow >= ROOM || roomBelow >= roomAbove : roomAbove < ROOM && roomBelow > roomAbove;
+  if (below) return { left, top: bounds.top + bounds.height + GAP };
+  return { left, bottom: window.innerHeight - bounds.top + GAP };
 }
 
 function Frame({
   label,
   bounds,
+  place = "beside",
   onEnter,
   onLeave,
   children,
 }: {
   label: string;
   bounds: A4Bounds;
+  place?: CardPlace | undefined;
   onEnter: () => void;
   onLeave: () => void;
   children: ReactNode;
@@ -51,7 +70,7 @@ function Frame({
   return (
     <section
       className={`${styles.card} ${deco.frame}`}
-      style={placement(bounds)}
+      style={placement(bounds, place)}
       aria-label={label}
       data-print="hide"
       onPointerEnter={onEnter}
@@ -73,6 +92,7 @@ export function RowCard({
   reference,
   restateAt,
   bounds,
+  place,
   marked,
   onPage,
   onEnter,
@@ -88,6 +108,8 @@ export function RowCard({
   /** The restating threshold, once the semantic model has scored this text. */
   restateAt: number | null;
   bounds: A4Bounds;
+  /** Under or over the line's strip. */
+  place: CardPlace;
   /** The term marked on this sheet, if any. */
   marked: string | null;
   onPage: boolean;
@@ -102,7 +124,7 @@ export function RowCard({
   const term = row.repeated[0]?.term ?? null;
   const heading = rowHeading(row, cols);
   return (
-    <Frame label={heading} bounds={bounds} onEnter={onEnter} onLeave={onLeave}>
+    <Frame label={heading} bounds={bounds} place={place} onEnter={onEnter} onLeave={onLeave}>
       <p className={styles.heading}>{heading}</p>
       <p className={styles.first}>{first}</p>
       {rest.map((line) => (

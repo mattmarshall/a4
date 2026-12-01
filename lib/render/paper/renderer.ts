@@ -10,10 +10,23 @@
  */
 
 import { pixelRatio, PIXEL_RATIO_CAP } from "../../page/index.ts";
+import type { SlotRegion } from "../focus/layout.ts";
+import {
+  FOCUS_FLOATS,
+  FOCUS_VERTICES,
+  focusVertices,
+  hitQuad,
+  type Quad3,
+  quadAt,
+  type SceneStrip,
+  stripVertexStart,
+} from "../focus/scene.ts";
+import { PALETTE } from "../palette.ts";
 import { camera, rayFromNdc, type Camera } from "./camera.ts";
 import {
   A4,
   buildMesh,
+  deform,
   deformAttributes,
   FLAT,
   type Paper,
@@ -24,7 +37,7 @@ import {
 } from "./deform.ts";
 import { raycast, type PaperHit } from "./pick.ts";
 import { WebGpuUnavailableError, type GpuProvider } from "./gpu.ts";
-import { PAPER_WGSL } from "./shader.ts";
+import { FOCUS_WGSL, PAPER_WGSL } from "./shader.ts";
 import { lightDirection, packUniforms, UNIFORM_FLOATS } from "./uniforms.ts";
 
 /** How much the shadow of lifted paper darkens the desk. */
@@ -51,6 +64,31 @@ export interface View {
 }
 
 const SAMPLES = 4;
+
+/** The most strips the focus pass draws (the element's MAX_FOCI). */
+const MAX_STRIPS = 3;
+/** Floats per strip in the focus buffer. */
+const STRIP_FLOATS = (FOCUS_VERTICES.shadow + FOCUS_VERTICES.strip + FOCUS_VERTICES.faces) * FOCUS_FLOATS;
+
+/** The palette's brass as rgb from 0 to 1, for the shaders. */
+function brassRgb(): [number, number, number] {
+  const n = Number.parseInt(PALETTE.deco.brass.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** A strip the focus pass draws: its geometry, and the canvas its row is painted on (repainted when `version` changes). */
+export interface RendererStrip extends SceneStrip {
+  readonly key: string;
+  readonly source: HTMLCanvasElement | OffscreenCanvas;
+  readonly version: number;
+}
+
+/** A strip's texture on the GPU, and the bind group that samples it. */
+interface StripTexture {
+  texture: GPUTexture;
+  bindGroup: GPUBindGroup;
+  version: number;
+}
 
 // WebGPU flag values from the spec (TypeScript's DOM lib types the interfaces
 // but doesn't declare these namespaces).
@@ -90,6 +128,14 @@ export class PaperRenderer {
   #zoom: number | null = null;
   #pose: Pose = FLAT;
   #paper: Paper = A4;
+  /** The line focus: its pipelines, its vertices, and each strip's texture. */
+  readonly #focusShadowPipeline: GPURenderPipeline;
+  readonly #focusStripPipeline: GPURenderPipeline;
+  readonly #focusFacePipeline: GPURenderPipeline;
+  readonly #focusBuffer: GPUBuffer;
+  readonly #stripLayout: GPUBindGroupLayout;
+  #strips: readonly RendererStrip[] = [];
+  readonly #stripTextures = new Map<string, StripTexture>();
 
   private constructor(
     canvas: HTMLCanvasElement,
@@ -179,6 +225,51 @@ export class PaperRenderer {
       multisample: { count: SAMPLES },
     });
     this.#bindGroupLayout = layout;
+
+    // The line focus: the strip's shadow, the strip, then its translucent side faces.
+    this.#stripLayout = device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } }],
+    });
+    const focusLayout = device.createPipelineLayout({ bindGroupLayouts: [layout, this.#stripLayout] });
+    const focusModule = device.createShaderModule({ code: FOCUS_WGSL });
+    const focusVertex: GPUVertexState = {
+      module: focusModule,
+      entryPoint: "vsFocus",
+      buffers: [
+        {
+          arrayStride: FOCUS_FLOATS * 4,
+          attributes: [
+            { shaderLocation: 0, offset: 0, format: "float32x3" },
+            { shaderLocation: 1, offset: 12, format: "float32x3" },
+            { shaderLocation: 2, offset: 24, format: "float32x2" },
+            { shaderLocation: 3, offset: 32, format: "float32" },
+          ],
+        },
+      ],
+    };
+    const blended = (entryPoint: string): GPURenderPipeline =>
+      device.createRenderPipeline({
+        layout: focusLayout,
+        vertex: focusVertex,
+        fragment: { module: focusModule, entryPoint, targets: [{ format, blend: SHADOW_TARGET_BLEND }] },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: { format: DEPTH_STENCIL, depthWriteEnabled: false, depthCompare: "less" },
+        multisample: { count: SAMPLES },
+      });
+    this.#focusShadowPipeline = blended("fsStripShadow");
+    this.#focusFacePipeline = blended("fsFace");
+    this.#focusStripPipeline = device.createRenderPipeline({
+      layout: focusLayout,
+      vertex: focusVertex,
+      fragment: { module: focusModule, entryPoint: "fsStrip", targets: [{ format }] },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: { format: DEPTH_STENCIL, depthWriteEnabled: true, depthCompare: "less" },
+      multisample: { count: SAMPLES },
+    });
+    this.#focusBuffer = device.createBuffer({
+      size: MAX_STRIPS * STRIP_FLOATS * 4,
+      usage: BUFFER.VERTEX | BUFFER.COPY_DST,
+    });
   }
 
   static async create(canvas: HTMLCanvasElement, gpu: GpuProvider): Promise<PaperRenderer> {
@@ -188,7 +279,14 @@ export class PaperRenderer {
     const format = gpu.canvasFormat();
     // Premultiplied, so a transparent desk lets the page behind the canvas show through.
     context.configure({ device, format, alphaMode: "premultiplied" });
+    // A pipeline the device rejects makes 3D unavailable, rather than drawing nothing.
+    device.pushErrorScope("validation");
     const renderer = new PaperRenderer(canvas, device, context, format);
+    const error = await device.popErrorScope();
+    if (error) {
+      renderer.destroy();
+      throw new WebGpuUnavailableError(error.message);
+    }
     gpu.onLost(device, renderer.#markLost);
     return renderer;
   }
@@ -280,26 +378,93 @@ export class PaperRenderer {
     return true;
   }
 
-  render(): void {
-    if (!this.#bindGroup || !this.#msaa || !this.#depth) return;
-    const aspect = this.canvas.width / this.canvas.height;
-    this.#camera = camera({
+  /** The camera for the current view, zoom, and canvas size. */
+  camera(): Camera {
+    return camera({
       tilt: this.#view.tilt,
       yaw: this.#view.yaw,
-      aspect,
+      aspect: this.canvas.width / Math.max(1, this.canvas.height),
       pxPerMm: this.#zoom,
       cssHeight: this.canvas.clientHeight,
       // Frame every sheet as an A4 sheet is framed, so a card looks like a card beside a page.
       paper: A4,
     });
+  }
+
+  /** The canvas's size in CSS px. */
+  cssSize(): { w: number; h: number } {
+    return { w: Math.max(1, this.canvas.clientWidth), h: Math.max(1, this.canvas.clientHeight) };
+  }
+
+  /** A region of the page (mm) as the sheet's pose holds it in the scene: top-left, top-right, bottom-right, bottom-left. */
+  slotQuad(region: Pick<SlotRegion, "x" | "y" | "w" | "h">): Quad3 {
+    const at = (x: number, y: number) => deform(x, y, this.#pose, this.#paper).world;
+    const { x, y, w, h } = region;
+    return [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+  }
+
+  /** The line focus's strips to draw (none to clear them). */
+  setStrips(strips: readonly RendererStrip[]): void {
+    this.#strips = strips.slice(0, MAX_STRIPS);
+    const live = new Set(this.#strips.map((s) => s.key));
+    for (const [key, t] of this.#stripTextures) {
+      if (live.has(key)) continue;
+      t.texture.destroy();
+      this.#stripTextures.delete(key);
+    }
+    for (const strip of this.#strips) this.#uploadStrip(strip);
+  }
+
+  #uploadStrip(strip: RendererStrip): void {
+    const { width, height } = strip.source;
+    let t = this.#stripTextures.get(strip.key);
+    if (t && t.version === strip.version) return;
+    if (!t || t.texture.width !== width || t.texture.height !== height) {
+      t?.texture.destroy();
+      const texture = this.#device.createTexture({
+        size: [width, height],
+        format: "rgba8unorm",
+        usage: TEXTURE.TEXTURE_BINDING | TEXTURE.COPY_DST | TEXTURE.RENDER_ATTACHMENT,
+      });
+      const bindGroup = this.#device.createBindGroup({
+        layout: this.#stripLayout,
+        entries: [{ binding: 0, resource: texture.createView() }],
+      });
+      t = { texture, bindGroup, version: -1 };
+      this.#stripTextures.set(strip.key, t);
+    }
+    this.#device.queue.copyExternalImageToTexture({ source: strip.source }, { texture: t.texture }, [width, height]);
+    t.version = strip.version;
+  }
+
+  /** The strip under a client-space pointer, nearest first, and where on it (u across, v down, 0 to 1). */
+  pickStrip(clientX: number, clientY: number): { key: string; u: number; v: number } | null {
+    if (!this.#camera || this.#strips.length === 0) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
+    const { origin, dir } = rayFromNdc(this.#camera, ndcX, ndcY);
+    let best: { key: string; u: number; v: number; distance: number } | null = null;
+    for (const s of this.#strips) {
+      const hit = hitQuad(origin, dir, quadAt(s.slot, s.lifted, s.t));
+      if (hit && (!best || hit.distance < best.distance)) best = { key: s.key, ...hit };
+    }
+    return best && { key: best.key, u: best.u, v: best.v };
+  }
+
+  render(): void {
+    if (!this.#bindGroup || !this.#msaa || !this.#depth) return;
+    this.#camera = this.camera();
+    const light = lightDirection(this.#view.lightAzimuth, this.#view.lightElevation);
     const data = packUniforms({
       viewProj: this.#camera.viewProj,
       eye: this.#camera.eye,
-      light: lightDirection(this.#view.lightAzimuth, this.#view.lightElevation),
+      light,
       shadow: SHADOW,
       contact: CONTACT,
       paper: this.#paper,
       footprint: this.#footprint,
+      brass: brassRgb(),
     });
     this.#device.queue.writeBuffer(this.#uniforms, 0, data);
 
@@ -337,8 +502,31 @@ export class PaperRenderer {
     pass.draw(6);
     pass.setPipeline(this.#paperPipeline);
     pass.drawIndexed(this.#mesh.indices.length);
+    this.#drawStrips(pass, light);
     pass.end();
     this.#device.queue.submit([encoder.finish()]);
+  }
+
+  /** The line focus after the paper: every strip's shadow, then the strips, then their side faces. */
+  #drawStrips(pass: GPURenderPassEncoder, light: [number, number, number]): void {
+    const strips = this.#strips;
+    if (strips.length === 0) return;
+    this.#device.queue.writeBuffer(this.#focusBuffer, 0, focusVertices(strips, light));
+    pass.setVertexBuffer(0, this.#focusBuffer);
+    const parts = [
+      [this.#focusShadowPipeline, "shadow"],
+      [this.#focusStripPipeline, "strip"],
+      [this.#focusFacePipeline, "faces"],
+    ] as const;
+    for (const [pipeline, part] of parts) {
+      pass.setPipeline(pipeline);
+      strips.forEach((s, i) => {
+        const texture = this.#stripTextures.get(s.key);
+        if (!texture) return;
+        pass.setBindGroup(1, texture.bindGroup);
+        pass.draw(FOCUS_VERTICES[part], 1, stripVertexStart(i, part));
+      });
+    }
   }
 
   /** Paper point (mm) under a client-space pointer, or null (desk, back side). */
@@ -352,6 +540,9 @@ export class PaperRenderer {
   }
 
   destroy(): void {
+    for (const t of this.#stripTextures.values()) t.texture.destroy();
+    this.#stripTextures.clear();
+    this.#focusBuffer.destroy();
     this.#pageTexture?.destroy();
     this.#msaa?.destroy();
     this.#depth?.destroy();

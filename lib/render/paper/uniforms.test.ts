@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PAPER_WGSL } from "./shader.ts";
+import { FOCUS_WGSL, PAPER_WGSL } from "./shader.ts";
 import { lightDirection, packUniforms, UNIFORM_FLOATS, UNIFORM_OFFSETS } from "./uniforms.ts";
 
 /** Size and alignment in bytes of the WGSL types the uniform block may use. */
@@ -42,6 +42,10 @@ test("the WGSL Uniforms struct has exactly the offsets packUniforms writes", () 
   assert.ok(UNIFORM_FLOATS * 4 >= size, `the buffer holds the struct (${size} bytes)`);
 });
 
+test("the line focus's shader reads the same Uniforms struct", () => {
+  assert.deepEqual(structOffsets(FOCUS_WGSL, "Uniforms"), structOffsets(PAPER_WGSL, "Uniforms"));
+});
+
 test("packUniforms puts each value at its member's offset", () => {
   const viewProj = new Float32Array(16).map((_, i) => i + 1);
   const data = packUniforms({
@@ -52,8 +56,10 @@ test("packUniforms puts each value at its member's offset", () => {
     contact: 0.3,
     paper: { w: 148, h: 210 },
     footprint: [-74, -35, 74, 35],
+    brass: [0.5, 0.25, 0.125],
   });
   assert.equal(data.length, UNIFORM_FLOATS);
+  assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.brass, UNIFORM_OFFSETS.brass + 4)], [0.5, 0.25, 0.125, 1]);
   assert.deepEqual([...data.subarray(0, 16)], [...viewProj]);
   assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.eye, UNIFORM_OFFSETS.eye + 4)], [1, 2, 3, 1]);
   assert.deepEqual([...data.subarray(UNIFORM_OFFSETS.lightDir, UNIFORM_OFFSETS.lightDir + 4)], [0, 1, 0, 0]);
@@ -71,6 +77,7 @@ test("packUniforms puts each value at its member's offset", () => {
     contact: 0,
     paper: { w: 1, h: 1 },
     footprint: null,
+    brass: [0, 0, 0],
   });
   const [x0 = 0, , x1 = 0] = none.subarray(UNIFORM_OFFSETS.footprint, UNIFORM_OFFSETS.footprint + 4);
   assert.ok(x1 < x0, "no footprint reads as an empty box");

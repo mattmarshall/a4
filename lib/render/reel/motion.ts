@@ -8,6 +8,8 @@
  * rest, so the marks change once per turn.
  */
 
+import { springAtRest, springStep } from "../motion/spring.ts";
+
 /** Faces around the drum: the four stack names, twice. */
 export const FACES = 8;
 /** Degrees from one name to the next. */
@@ -21,12 +23,8 @@ const LINE_PX = 16;
 /** A page-mode wheel delta, in CSS px. */
 const PAGE_PX = 400;
 
-/** The spring: stiffness and damping per second (critically under-damped at ζ ≈ 0.7). */
-const STIFFNESS = 2500;
-const DAMPING = 70;
 /** At rest: within this many degrees, moving slower than this many per second. */
-const REST_ANGLE = 0.05;
-const REST_SPEED = 0.5;
+const REST = { distance: 0.05, speed: 0.5 } as const;
 
 /** A wheel delta in CSS px, from DOM `deltaY` and `deltaMode` (0 px, 1 lines, 2 pages). */
 export function wheelPixels(deltaY: number, deltaMode: number): number {
@@ -121,16 +119,8 @@ export class ReelMotion {
   tick(now: number, dt: number): boolean {
     if (this.#mode === "wheel" && now - this.#lastWheel >= WHEEL_IDLE_MS) this.#settle(Math.round(this.angle / STEP));
     if (this.#mode === "spring") {
-      // Small fixed steps keep the spring stable however long the frame was.
-      let left = Math.min(dt, 0.1);
-      while (left > 0) {
-        const h = Math.min(left, 1 / 240);
-        const accel = -STIFFNESS * (this.angle - this.#target) - DAMPING * this.#velocity;
-        this.#velocity += accel * h;
-        this.angle += this.#velocity * h;
-        left -= h;
-      }
-      if (Math.abs(this.angle - this.#target) < REST_ANGLE && Math.abs(this.#velocity) < REST_SPEED) {
+      [this.angle, this.#velocity] = springStep(this.angle, this.#velocity, this.#target, dt);
+      if (springAtRest(this.angle, this.#velocity, this.#target, REST)) {
         this.angle = this.#target;
         this.#rest();
       }

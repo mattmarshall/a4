@@ -3,9 +3,10 @@
 /**
  * The margin marks for the Workbench (margin-marks spec): the stack, Markers,
  * and Show on the page settings; each sheet's row readout and the marks,
- * lens, lens row, planes, and highlights it hands its sheet; and the card
- * that's open, with its ring and marked word. The cards draw from what this
- * returns (MarginCards.tsx).
+ * lens, lens row, planes, and highlights it hands its sheet; the page card;
+ * the ring left on a row after Go to row; and the marked word. The row card
+ * is the focused line's caption (useLineFocus). The cards draw from what
+ * this returns (MarginCards.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +53,8 @@ export interface MarginInput {
   readonly semantic: Readonly<Record<Slot, { readonly text: string; readonly pairs: readonly SimilarPair[] } | null>>;
   /** Similarity at which a line restates another. */
   readonly restateAt: number;
+  /** The line in focus (useLineFocus), which previews the stack's lens. */
+  readonly focused: { readonly slot: Slot; readonly row: number } | null;
   /** A model lens chosen in the Models panel, which the margin's lens gives way to. */
   readonly model: {
     readonly active: boolean;
@@ -63,7 +66,7 @@ export interface MarginInput {
 const OTHER: Record<Slot, Slot> = { a: "b", b: "a" };
 
 export function useMarginMarks(input: MarginInput) {
-  const { texts, specs, compare, letterView, letterPair, showChanges, semantic, restateAt, model } = input;
+  const { texts, specs, compare, letterView, letterPair, showChanges, semantic, restateAt, model, focused } = input;
   const [oldLens] = useSetting(SETTINGS.lens);
   const [storedStack, setStack] = useSetting(SETTINGS.marginStack);
   const [markers, setMarkers] = useSetting(SETTINGS.markers);
@@ -146,6 +149,14 @@ export function useMarginMarks(input: MarginInput) {
     [keepOpen, readouts, marksMode],
   );
 
+  /** Ring row `row` of sheet `slot` (the row Go to row came from), or clear the ring. */
+  const ringRow = useCallback((slot: Slot, row: number | null) => {
+    setRing((r) => {
+      if (row === null) return r === null ? r : null;
+      return r?.slot === slot && r.row === row ? r : { slot, row };
+    });
+  }, []);
+
   // A changed text leaves the marked word and the ring behind.
   const { a: textA, b: textB } = texts;
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear on any text change.
@@ -169,7 +180,7 @@ export function useMarginMarks(input: MarginInput) {
         ),
         rows,
       );
-      const previewRow = card?.kind === "row" && card.slot === slot ? card.row : null;
+      const previewRow = focused?.slot === slot ? focused.row : null;
       const highlights = marked?.slot === slot ? { text, ranges: termRanges(text, marked.term) } : null;
 
       // A model lens from the Models panel wins in the workbench.
@@ -185,7 +196,7 @@ export function useMarginMarks(input: MarginInput) {
       }
       return { marks, lens, lensRow, planes, highlights };
     },
-    [texts, specs, readouts, effectiveStack, restateAt, ring, card, marked, model, letterView, showChanges, onPage],
+    [texts, specs, readouts, effectiveStack, restateAt, ring, focused, marked, model, letterView, showChanges, onPage],
   );
 
   const sheets = useMemo(() => ({ a: sheetFor("a"), b: sheetFor("b") }), [sheetFor]);
@@ -209,12 +220,7 @@ export function useMarginMarks(input: MarginInput) {
     closeCard,
     closeSoon,
     keepOpen,
-    /** Go from the open card to row `row` of the same sheet, ringing the row it came from. */
-    goTo(row: number, bounds: A4Bounds | null) {
-      if (!card || card.row === null || !bounds) return;
-      setRing({ slot: card.slot, row: card.row });
-      openCard({ slot: card.slot, kind: "row", row, bounds });
-    },
+    ringRow,
     marked,
     toggleMark(slot: Slot, term: string) {
       setMarked((m) => (m?.slot === slot && m.term === term ? null : { slot, term }));
