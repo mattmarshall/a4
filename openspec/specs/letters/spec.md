@@ -104,15 +104,15 @@ box SHALL filter letters by path.
 - **THEN** the Letters group shows it as an A5 letter using 30 of 42 rows
 
 ### Requirement: Comparing with the previous letter
-Opening a letter that has an earlier letter SHALL show Compare, with the
-previous letter (the one just before it by name) in slot A and the opened
-letter in slot B, which becomes active. Opening the first letter SHALL open it
-on its own.
+Opening a letter that has an earlier letter SHALL show it in the letter view
+beside the previous letter (the one just before it by name), with the previous
+letter in slot A and the opened letter in slot B, which becomes active.
+Opening the first letter SHALL open it on its own.
 
 #### Scenario: Opening the newest letter
 - **GIVEN** letters "2026-11-24-1700-auth.md" and "2026-11-25-0930-auth.md"
 - **WHEN** the user opens "2026-11-25-0930-auth.md"
-- **THEN** Compare shows "2026-11-24-1700-auth.md" in A and "2026-11-25-0930-auth.md" in B
+- **THEN** the letter view shows "2026-11-24-1700-auth.md" beside "2026-11-25-0930-auth.md", and choosing Workbench shows them in A and B
 
 ### Requirement: New letter
 The Letters group, or the folder section when the folder has no letters, SHALL

@@ -1570,7 +1570,7 @@ The living specs are in `openspec/specs/`:
 - **Third-party plugins:** `plugin-packages` and `installed-plugins`.
 - **Sharing:** `share-links`.
 - **The command line:** `page-lint`.
-- **Handoffs:** `letters`, `mailroom`, and `letters-demo`.
+- **Handoffs:** `letters`, `letter-view`, `mailroom`, and `letters-demo`.
 - **Many pages:** `page-stacks` and `context-xray`.
 - **Deployment:** `hosting`.
 
@@ -1612,6 +1612,7 @@ tasks, are archived under `openspec/changes/archive/`:
 - `2026-11-28-finish-ui-copy`
 - `2026-11-28-add-mailroom-review`
 - `2026-11-30-add-letters-demo`
+- `2026-11-30-add-letter-view`
 
 ```bash
 openspec list --specs
