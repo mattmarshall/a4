@@ -8,10 +8,10 @@ stay in view, and everything else is one click away.
 
 ### Requirement: One-row top bar
 The workbench SHALL keep a single row of controls above the desk: the A4 mark,
-the Pages toggle, the open page's name and save status, the lens choice,
-Single or Compare, zoom, and an Inspector toggle. It SHALL put all other
-workbench controls in menus. At 1440 × 900, the row SHALL be at most 56 px
-tall.
+the Pages toggle, the open page's name and save status, Single or Compare,
+zoom, and an Inspector toggle. The margin stack's controls SHALL sit on the
+desk, not in the top bar. It SHALL put all other workbench controls in menus.
+At 1440 × 900, the row SHALL be at most 56 px tall.
 
 #### Scenario: The top bar at a laptop size
 - **GIVEN** a 1440 × 900 window in Single view
@@ -22,6 +22,10 @@ tall.
 - **GIVEN** a 1100 × 800 window in Single view
 - **WHEN** the workbench opens
 - **THEN** the controls still fit on one row, and the save status shows as a colored dot whose text stays in its accessible name
+
+#### Scenario: No lens tabs
+- **WHEN** the workbench opens
+- **THEN** the top bar holds no lens buttons, and "Margin shows" is on the desk
 
 ### Requirement: Page, View, and Help menus
 The **Page** menu SHALL hold New (blank, templates, worked samples), Copy,
@@ -54,15 +58,15 @@ button or Esc, and dragging the desk SHALL still turn the camera.
 - **THEN** the sheets tilt, and the page's position in the layout does not change
 
 ### Requirement: Lens legend on the desk
-When a lens other than Ink is active, its legend SHALL appear on the desk
-beside the page. With Ink, no legend SHALL be shown.
+While a stack is shown on the page, or a model lens is active, its legend
+SHALL appear on the desk beside the page. With Ink, no legend SHALL be shown.
 
 #### Scenario: Choosing a lens
-- **WHEN** the user chooses the Structure lens
+- **WHEN** the user shows Shape on the page
 - **THEN** a legend naming the line classes and their colors appears on the desk
 
 #### Scenario: Back to Ink
-- **WHEN** the user chooses Ink
+- **WHEN** the user hides it from the page
 - **THEN** the legend disappears
 
 ### Requirement: Collapsible inspector

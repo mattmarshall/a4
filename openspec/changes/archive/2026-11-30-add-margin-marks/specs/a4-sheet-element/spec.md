@@ -1,31 +1,12 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Configuration attributes
-The element SHALL read these attributes and re-render when they change:
-- `preset`: terminal, pica, elite, or dense.
-- `size`: a4, a5, or a6.
-- `lens`: ink, syntax, repetition, structure, tokens, or `model:<name>`.
-- `render`: 3d, flat, or auto.
-- `fold-bottom`, `fold-top`, and `curl`: 0 to 1.
-- `tilt`: 0 to 65 degrees.
-- `turn`: −180 to 180 degrees.
-- `light`: azimuth in degrees.
-- `zoom`: CSS pixels per millimeter, or "fit".
-- `grid`: a boolean.
-- `marks`: shown, muted, or hidden.
-- `lens-row`: a row index, to apply the lens to that row alone.
-
-Invalid values SHALL fall back to the defaults.
-
-#### Scenario: Changing the lens
-- **WHEN** script sets `lens="syntax"` on a sheet showing JSON
-- **THEN** the sheet repaints with syntax characters emphasized
-
-#### Scenario: Folding the paper to A5
-- **WHEN** script sets `size="a5"` on a Terminal sheet
-- **THEN** the sheet re-renders as a 148 by 210 mm page with a 56 by 42 grid
+### Requirement: Margin and lens-row attributes
+The element SHALL also read the `marks` attribute (shown, muted, or hidden)
+and the `lens-row` attribute (a row index, or -1 for every row), and
+re-render when they change. `lens-row` SHALL limit the lens to that row.
+Invalid values SHALL fall back to shown and -1.
 
 #### Scenario: Muting the marks
 - **WHEN** script sets `marks="muted"` on a sheet with row marks
@@ -34,8 +15,6 @@ Invalid values SHALL fall back to the defaults.
 #### Scenario: A lens on one row
 - **WHEN** script sets `lens="tokens"` and `lens-row="10"`
 - **THEN** only the eleventh row shows token boundaries, and every other row paints in Ink
-
-## ADDED Requirements
 
 ### Requirement: Row marks
 The element SHALL provide `setMarks(marks)` and `clearMarks()`. Marks SHALL

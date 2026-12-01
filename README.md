@@ -1615,7 +1615,8 @@ The living specs are in `openspec/specs/`:
 
 - **The page:** `page-grid`, `sheet-editor`, `density-analysis`,
   `visual-lenses`, and `page-comparison`.
-- **The workspace:** `workspace-layout`.
+- **The workspace:** `workspace-layout`, `margin-marks`, `margin-reel`, and
+  `desk-style`.
 - **Guidance and export:** `narrative-guidance` and `page-export`.
 - **Pages and storage:** `page-library`, `page-storage`, `autosave`,
   `folder-pages`, and `served-library`.
@@ -1668,6 +1669,7 @@ tasks, are archived under `openspec/changes/archive/`:
 - `2026-11-28-add-mailroom-review`
 - `2026-11-30-add-letters-demo`
 - `2026-11-30-add-letter-view`
+- `2026-11-30-add-margin-marks`
 
 ```bash
 openspec list --specs
