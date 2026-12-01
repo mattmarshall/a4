@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PRESETS, layoutRows, cellAt, pageSpec } from "../../page/index.ts";
 import { paintFrame } from "../paint/frame.ts";
 import { pageModel } from "../paint/model.ts";
+import { markAt, markGeometry } from "../paint/rules.ts";
 import { FOLD_DURATION, FOLD_TIMELINE, foldPoseAt } from "./animation.ts";
 import { camera, projectToNdc, rayFromNdc } from "./camera.ts";
 import {
@@ -175,6 +176,24 @@ test("a ray through a cell on a curled, tilted sheet picks that cell", () => {
       assert.deepEqual(cellAt(hit.x, hit.y, T), { row, col });
       assert.equal(caretOffset(ROWS, TEXT.length, row, col), ROWS[row].start + col);
     }
+  }
+});
+
+test("a ray at the sixth row's mark on a sheet tilted 32° hits that mark, and above row 1 the page mark", () => {
+  const mesh = buildMesh();
+  const positions = deformMesh(mesh, FLAT, A4);
+  const cam = camera({ paper: A4, tilt: 32, yaw: 0, aspect: 0.8 });
+  const g = markGeometry(T);
+  const x = g.x + g.track / 2;
+  for (const [y, expected] of [
+    [T.marginY + 5.5 * T.cellH, { target: "row", row: 5 }],
+    [g.pageY, { target: "page" }],
+  ] as const) {
+    const [ndcX, ndcY] = projectToNdc(cam, at(x, y, FLAT));
+    const { origin, dir } = rayFromNdc(cam, ndcX, ndcY);
+    const hit = raycast(mesh, positions, origin, dir, A4);
+    assert.ok(hit);
+    assert.deepEqual(markAt(hit.x, hit.y, T, 60), expected);
   }
 });
 

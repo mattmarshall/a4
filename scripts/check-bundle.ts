@@ -35,6 +35,12 @@ const LAZY_MODULES: Record<string, readonly string[]> = {
     "lib/platform/memory.ts",
     "lib/persist/folder/fs-memory.ts",
   ],
+  "the margin reel's renderers": [
+    "lib/render/reel/index.ts",
+    "lib/render/reel/scene.ts",
+    "lib/render/reel/shader.ts",
+    "lib/render/reel/fallback.ts",
+  ],
   "installed plugins' package checks, client, and sandbox": [
     "lib/models/installed.ts",
     "lib/models/installed-client.ts",
@@ -119,8 +125,8 @@ for (const file of firstLoad) {
 if (problems.length) {
   fail(
     `The home page's first load includes code that should load on first use:\n  ${problems.join("\n  ")}\n` +
-      "Import them dynamically: plugins through lib/models/registry.ts, and the Letters demo through " +
-      "components/workspace/demo-workspace.ts.",
+      "Import them dynamically: plugins through lib/models/registry.ts, the Letters demo through " +
+      "components/workspace/demo-workspace.ts, and the reel through components/workbench/MarginReel.tsx.",
   );
 }
 console.log(

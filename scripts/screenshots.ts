@@ -66,8 +66,12 @@ const VIEWS: readonly View[] = [
     "drawer-inspector-900",
   ),
   ...both({ path: "/", width: 1440, height: 900, settings: FLAT, keys: ["f"] }, "focus-1440"),
-  ...(["syntax", "repetition", "structure", "tokens"] as const).flatMap((lens) =>
-    both({ path: "/", width: 1440, height: 900, settings: { ...FLAT, lens } }, `lens-${lens}`),
+  // Each margin stack, shown on the page (its lens, and its marks).
+  ...(["shape", "cost", "repetition"] as const).flatMap((stack) =>
+    both(
+      { path: "/", width: 1440, height: 900, settings: { ...FLAT, "margin-stack": stack, "stack-on-page": "1" } },
+      `stack-${stack}`,
+    ),
   ),
   ...both({ path: "/", width: 1440, height: 900, settings: { ...FLAT, grid: "1", preset: "dense" } }, "grid-dense"),
   ...both({ path: "/why", width: 1440, height: 900 }, "why-1440"),

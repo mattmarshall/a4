@@ -9,7 +9,7 @@
 
 import { useState, type CSSProperties, type ReactNode, type RefCallback, type RefObject } from "react";
 import type { Analysis } from "@/lib/analysis";
-import { type A4Plane, type LensAttr, FLAT, type Pose } from "@/lib/render";
+import { type A4MarkDetail, type A4Plane, type LensAttr, FLAT, type Pose } from "@/lib/render";
 import type { PageSpec } from "@/lib/page";
 import { decodeRef, encodeRef, libraryRef, type PageRef, type PageSummary } from "@/lib/persist";
 import type { FolderSnapshot, Slot } from "@/lib/workspace";
@@ -18,6 +18,7 @@ import { A4Sheet, type A4SheetHandle } from "../A4Sheet";
 import { VERDICT_LABEL } from "../analysis-copy";
 import { DEFAULT_VIEW, SheetControls, type SheetView } from "../SheetControls";
 import { SaveStatusPill } from "./SaveStatusPill";
+import type { SheetMargin } from "./useMarginMarks";
 
 type Render = "3d" | "flat";
 
@@ -109,12 +110,20 @@ export interface SheetStageProps {
   onEdit: (slot: Slot, text: string) => void;
   onActivate: (slot: Slot) => void;
   onRender: (render: Render) => void;
+  /** The margin's controls (MarginReel) at the desk's bottom left, given the lamp's azimuth. */
+  deskLead?: ((light: number) => ReactNode) | null;
   /** Desk actions for the active page, shown in both renderings (Seal…, or a sealed letter's chip). */
   deskActions?: ReactNode;
   /** Shown over the desk (the lens legend, the focus bar). */
   children?: ReactNode;
   /** Shown above the sheets, in the desk's flow (a share link's banner, the demo's note, the letter view's bar). */
   notice?: ReactNode;
+  /** Each sheet's margin: its marks, lens and lens row, planes, and highlights (in place of `lens` and `planes`). */
+  margins?: Readonly<Record<Slot, SheetMargin>> | undefined;
+  /** shown, muted, or hidden. */
+  marksMode?: "shown" | "muted" | "hidden" | undefined;
+  /** The pointer reached a sheet's mark, or left its marks. */
+  onMark?: (slot: Slot, detail: A4MarkDetail) => void;
   /**
    * The letter view: word captions, the line under the opened letter, and
    * the camera facing the reader. The stage's own camera isn't changed, so
@@ -136,7 +145,7 @@ export function SheetStage(props: SheetStageProps) {
   const sheetsStyle = { "--a4-3d-height": `${props.stageHeight}px` } as CSSProperties;
 
   return (
-    <main className="desk-frame" data-print="flow">
+    <main className="desk-frame" data-print="flow" data-margin-controls={props.deskLead && !quiet ? "" : undefined}>
       <div className="desk" ref={props.deskRef} data-print="flow">
         {props.failure ? (
           <div className="banner" role="alert" data-print="hide">
@@ -199,8 +208,13 @@ export function SheetStage(props: SheetStageProps) {
                   onPoseChange={(pose) => setPoses((p) => ({ ...p, [slot]: pose }))}
                   preset={spec.id}
                   size={spec.paper}
-                  lens={props.lens}
-                  planes={props.planes[slot]}
+                  lens={props.margins?.[slot].lens ?? props.lens}
+                  planes={props.margins ? props.margins[slot].planes : props.planes[slot]}
+                  lensRow={props.margins?.[slot].lensRow}
+                  marks={props.margins?.[slot].marks}
+                  marksMode={props.marksMode}
+                  highlights={props.margins?.[slot].highlights}
+                  onMark={(detail) => props.onMark?.(slot, detail)}
                   render={render}
                   pose={poses[slot]}
                   tilt={camera.tilt}
@@ -218,6 +232,7 @@ export function SheetStage(props: SheetStageProps) {
         </div>
       </div>
 
+      {props.deskLead && !quiet ? <div className="margin-controls">{props.deskLead(view.light)}</div> : null}
       {(render === "3d" || props.deskActions) && !quiet ? (
         <div className="desk-tools" data-print="hide">
           {props.deskActions}

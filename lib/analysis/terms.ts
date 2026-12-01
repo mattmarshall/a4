@@ -47,3 +47,12 @@ export function termStats(text: string): { termCounts: TermCount[]; repetition: 
     .map(([term, count]) => ({ term, count }));
   return { termCounts, repetition: total === 0 ? 0 : repeated / total };
 }
+
+/** Where `term` (as `normalizeTerm` gives it) occurs in `text`, as character ranges. */
+export function termRanges(text: string, term: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  for (const m of text.matchAll(TERM)) {
+    if (normalizeTerm(m[0]) === term) out.push({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  }
+  return out;
+}

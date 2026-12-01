@@ -39,7 +39,7 @@ export {
   SealRefusedError,
   type SealVerdict,
 } from "./letters.ts";
-export { changedRows, changesPlane } from "./changes.ts";
+export { changesPlane } from "./changes.ts";
 export { DESK_PAGE, deskPage, judge, judgeFile, outcomeOf } from "./judge.ts";
 export {
   isStackName,

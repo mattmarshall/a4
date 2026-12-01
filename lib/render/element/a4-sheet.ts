@@ -11,9 +11,10 @@
  * and `pose` read what is shown, after any orbit or fold.
  * Properties/methods: value, selectionStart, selectionEnd, view, pose,
  *   render (active rendering), setSelectionRange(), focus(), fold(),
- *   setPlane(), removePlane(), planeNames.
+ *   setPlane(), removePlane(), planeNames, setMarks(), clearMarks(),
+ *   setHighlights(), clearHighlights(), markBounds().
  * Events: input (composed, from the inner textarea), plus the contract's
- *   a4-focus, a4-render, a4-viewchange, and a4-posechange.
+ *   a4-focus, a4-render, a4-viewchange, a4-posechange, and a4-mark.
  *
  * The element composes four controllers, each told only what it needs:
  * - EditorSurface: the textarea (text, selection, focus, IME, undo);
@@ -25,7 +26,8 @@
  */
 
 import { fitScale, layoutRows, PIXEL_RATIO_CAP, pixelRatio, type PageSpec } from "../../page/index.ts";
-import { pageModel, withPlane, type PageModel, type PagePlane } from "../paint/model.ts";
+import { pageModel, withMarks, withPlane, type PageModel, type PagePlane, type PaintMarks } from "../paint/model.ts";
+import { markAt, markGeometry } from "../paint/rules.ts";
 import { FOLD_DURATION, foldPoseAt } from "../paper/animation.ts";
 import { FLAT, type Pose } from "../paper/deform.ts";
 import { browserGpu, type GpuProvider } from "../paper/gpu.ts";
@@ -36,11 +38,16 @@ import {
   ATTRIBUTES,
   OBSERVED_ATTRIBUTES,
   type A4AttributeName,
+  type A4Bounds,
+  type A4Highlight,
+  type A4MarkDetail,
+  type A4Marks,
   type A4Render,
   type A4SheetEventMap,
   type A4ViewChange,
 } from "./contract.ts";
 import { EditorSurface } from "./editor.ts";
+import { toPaintMarks } from "./marks.ts";
 import { FlatView } from "./flat-view.ts";
 import { type DeskColor, PaperView } from "./paper-view.ts";
 import { PrintLayer } from "./print-layer.ts";
@@ -74,6 +81,8 @@ interface StoredPlane {
 }
 
 /** Cells in `text`'s grid on `spec`: the page's rows, or more when the text overflows. */
+const NO_HIGHLIGHTS: readonly A4Highlight[] = [];
+
 function cellCount(text: string, spec: PageSpec): number {
   return Math.max(spec.rows, layoutRows(text, spec.cols).length) * spec.cols;
 }
@@ -117,6 +126,12 @@ export class A4SheetElement extends HTMLElement {
   #resize: ResizeObserver | null = null;
   #desk: { readonly css: string; readonly color: DeskColor } | null = null;
   #explainedFlat = false;
+  /** Row marks and the text they describe (setMarks). */
+  #marks: { readonly text: string; readonly marks: PaintMarks } | null = null;
+  /** Highlighted spans and the text they describe (setHighlights). */
+  #highlights: { readonly text: string; readonly ranges: readonly A4Highlight[] } | null = null;
+  /** The mark under the pointer, as "row:<n>", "page", or "" for none. */
+  #markTarget = "";
 
   constructor() {
     super();
@@ -147,6 +162,8 @@ export class A4SheetElement extends HTMLElement {
     this.#print = new PrintLayer();
 
     for (const node of [this.#paper.canvas, this.#flat.element, this.#print.element]) this.#stage.appendChild(node);
+    this.#stage.addEventListener("pointermove", (e) => this.#hoverMarks(e));
+    this.#stage.addEventListener("pointerleave", () => this.#emitMark("", null));
     this.#root.appendChild(style);
     this.#root.appendChild(this.#stage);
   }
@@ -321,6 +338,49 @@ export class A4SheetElement extends HTMLElement {
     return [...this.#planes.keys()];
   }
 
+  /**
+   * Set the margin's row marks for `marks.text`: one per row of that text's
+   * grid. They're drawn while the sheet holds that text; otherwise the gray
+   * gauge is. Throws RangeError for the wrong number of rows.
+   */
+  setMarks(marks: A4Marks) {
+    this.#marks = { text: marks.text, marks: toPaintMarks(marks, this.#state.spec) };
+    this.#schedule();
+  }
+
+  clearMarks() {
+    if (!this.#marks) return;
+    this.#marks = null;
+    this.#schedule();
+  }
+
+  /** Highlight spans of `text` (character offsets), under the glyphs and in any lens, while the sheet holds it. */
+  setHighlights(text: string, ranges: readonly A4Highlight[]) {
+    this.#highlights = { text, ranges: ranges.map((r) => ({ start: r.start, end: r.end })) };
+    this.#schedule();
+  }
+
+  clearHighlights() {
+    if (!this.#highlights) return;
+    this.#highlights = null;
+    this.#schedule();
+  }
+
+  /**
+   * Row `row`'s mark, or the page mark with "page", in client coordinates:
+   * exact in flat rendering; in 3D, the sheet's right edge at the row's
+   * height on the paper, which is close enough to place a card beside it.
+   */
+  markBounds(row: number | "page"): A4Bounds | null {
+    const { spec } = this.#state;
+    const g = markGeometry(spec);
+    const y = row === "page" ? g.pageY - spec.cellH / 2 : spec.marginY + row * spec.cellH;
+    if (this.#effectiveRender() === "flat") return this.#flat.clientBox(g.x, y, g.right - g.x, spec.cellH);
+    const rect = this.getBoundingClientRect();
+    const top = rect.top + (y / spec.paperH) * rect.height;
+    return { left: rect.right - 48, top, width: 40, height: Math.max(12, (spec.cellH / spec.paperH) * rect.height) };
+  }
+
   setSelectionRange(start: number, end: number, direction?: "forward" | "backward" | "none") {
     this.#editor.select(start, end, direction);
   }
@@ -418,15 +478,55 @@ export class A4SheetElement extends HTMLElement {
     return { values: plane.values, cols: plane.cols };
   }
 
-  /** The page as the painter sees it, rebuilt only when the text, preset, lens, or plane changed. */
+  /** The page as the painter sees it, rebuilt only when the text, preset, lens, lens row, or plane changed. */
   #getModel(): PageModel {
     const text = this.#editor.value;
-    const { spec, lens } = this.#state;
+    const { spec, lens, lensRow } = this.#state;
     const m = this.#model;
-    const base = m && m.text === text && m.spec === spec && m.lens === lens ? m : pageModel(text, spec, lens);
+    const same = m && m.text === text && m.spec === spec && m.lens === lens && m.lensRow === lensRow;
+    const base = same ? m : pageModel(text, spec, lens, undefined, lensRow);
     const plane = this.#plane(text);
-    this.#model = base.plane?.values === plane?.values ? base : withPlane(base, plane);
+    const planed = base.plane?.values === plane?.values ? base : withPlane(base, plane);
+    const marks = this.#marks?.text === text ? this.#marks.marks : undefined;
+    const highlights = this.#highlights?.text === text ? this.#highlights.ranges : NO_HIGHLIGHTS;
+    this.#model = withMarks(planed, marks, this.#state.marks, highlights);
     return this.#model;
+  }
+
+  /** The paper point (mm) under the pointer in the rendering shown, or null. */
+  #pageAt(clientX: number, clientY: number): { readonly x: number; readonly y: number } | null {
+    if (this.#effectiveRender() === "flat") return this.#flat.pageAt(clientX, clientY);
+    if (this.#paper.dragging) return null;
+    return this.#paper.pageAt(clientX, clientY);
+  }
+
+  /** Dispatch `a4-mark` when the pointer moves onto, between, or off the marks. */
+  #hoverMarks(e: PointerEvent) {
+    const point = this.#pageAt(e.clientX, e.clientY);
+    const model = this.#model;
+    const hit = point && model ? markAt(point.x, point.y, this.#state.spec, model.rows.length) : null;
+    const row = hit?.target === "row" && this.#state.marks !== "hidden" ? hit.row : null;
+    let target = "";
+    if (hit?.target === "page") target = "page";
+    else if (row !== null) target = `row:${row}`;
+    if (target === this.#markTarget) return;
+    let bounds: A4Bounds | null = null;
+    if (target) {
+      bounds =
+        this.#effectiveRender() === "flat"
+          ? this.markBounds(row ?? "page")
+          : { left: e.clientX - 6, top: e.clientY - 8, width: 12, height: 16 };
+    }
+    this.#emitMark(target, bounds);
+  }
+
+  #emitMark(target: string, bounds: A4Bounds | null) {
+    if (target === this.#markTarget) return;
+    this.#markTarget = target;
+    let detail: A4MarkDetail = { target: null, row: null, bounds: null };
+    if (target.startsWith("row:")) detail = { target: "row", row: Number(target.slice(4)), bounds };
+    else if (target === "page") detail = { target: "page", row: null, bounds };
+    this.dispatchEvent(a4Event(A4_EVENTS.mark, detail));
   }
 
   /** The desk behind the 3D paper (`--a4-desk`), parsed once per value. */

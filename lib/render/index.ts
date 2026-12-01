@@ -13,6 +13,10 @@ export {
   modelLens,
   toAttributes,
   type A4AttributeName,
+  type A4Bounds,
+  type A4Highlight,
+  type A4MarkDetail,
+  type A4Marks,
   type A4Render,
   type A4RenderRequest,
   type A4ViewChange,
@@ -21,6 +25,10 @@ export {
 } from "./element/contract.ts";
 export { FLAT, withPose, type Pose } from "./paper/deform.ts";
 export { heatFill } from "./paint/heat.ts";
+/** The sheet's colors, for marks the app hands the sheet (CSS reads them as --a4-* properties). */
+export { PALETTE } from "./palette.ts";
+/** The margin reel's handle; its code loads on first use (`import("@/lib/render/reel")`). */
+export type { Reel } from "./reel/index.ts";
 
 /** Load the element's code and register <a4-sheet>; safe to call more than once. */
 export async function defineSheetElement(): Promise<void> {

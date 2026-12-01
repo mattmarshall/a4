@@ -135,6 +135,18 @@ export function useModelLens({ models, notify, sources, texts, specs, compare, t
   const planesB = useMemo(() => planesOf(scored.b, keyB), [scored.b, keyB]);
   const sheetLens: LensAttr = active ? modelLens(planeKey(active.pluginId, active.plane)) : lens;
 
+  /** Each sheet's semantic pairs and the text they were scored for, while the Semantic lens is on (margin-marks spec). */
+  const semantic = useMemo(() => {
+    const of = (slot: Slot) => {
+      if (active?.pluginId !== SEMANTIC_REPETITION.id) return null;
+      const result = scored[slot];
+      const text = result?.planes[0]?.text;
+      if (!result || text === undefined) return null;
+      return { text, pairs: result.findings.filter((f) => f.kind === SEMANTIC_NAMES.findings.similar) };
+    };
+    return { a: of("a"), b: of("b") };
+  }, [active, scored]);
+
   const summary = ((): SemanticSummary | null => {
     if (active?.pluginId !== SEMANTIC_REPETITION.id) return null;
     const sheet = compare ? target.toUpperCase() : "";
@@ -170,6 +182,7 @@ export function useModelLens({ models, notify, sources, texts, specs, compare, t
     sources,
     sheetLens,
     planes: { a: planesA, b: planesB },
+    semantic,
     legend: active ? legendOf(active) : null,
     summary,
     /** A remote overlay's request waiting for consent, for the dialog. */
@@ -223,5 +236,3 @@ export function useModelLens({ models, notify, sources, texts, specs, compare, t
     },
   };
 }
-
-export type ModelLens = ReturnType<typeof useModelLens>;

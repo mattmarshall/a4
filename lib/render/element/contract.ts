@@ -225,6 +225,13 @@ export const ATTRIBUTES = {
     parse: (v) => v !== null && v !== "false",
     serialize: (v) => (v ? "" : null),
   },
+  marks: choice<"shown" | "muted" | "hidden", "marks">(
+    "marks",
+    ["shown", "muted", "hidden"],
+    "shown",
+    "shown, muted (gray and faint), or hidden: the margin's row marks",
+  ),
+  lensRow: number("lens-row", -1, 100_000, -1, 1),
   label: text("label", "accessible name"),
   readOnly: {
     kind: "flag",
@@ -271,12 +278,56 @@ export interface A4ViewChange {
   turn: number;
 }
 
+/** A rectangle in client (viewport) coordinates. */
+export interface A4Bounds {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The pointer reached a row's mark (`row`, from 0), the page mark, or left
+ * the marks (`target` null). `bounds` is the mark's box in client
+ * coordinates: exact in flat rendering, a box around the pointer in 3D.
+ */
+export interface A4MarkDetail {
+  readonly target: "row" | "page" | null;
+  readonly row: number | null;
+  readonly bounds: A4Bounds | null;
+}
+
+/** A row's mark: its color (any CSS color), its finding (0 none, 1 note, 2 warning), and a ring around it. */
+interface A4RowMark {
+  readonly color: string;
+  readonly finding: 0 | 1 | 2;
+  readonly ring?: boolean;
+}
+
+/**
+ * Margin marks for `text` (setMarks): one row mark per row of the text's
+ * grid (the page's rows, or more when the text runs past them), and an
+ * optional page mark.
+ */
+export interface A4Marks {
+  readonly text: string;
+  readonly rows: readonly A4RowMark[];
+  readonly page?: { readonly color: string; readonly finding: 0 | 1 | 2 } | null;
+}
+
+/** A span of the text to highlight (setHighlights), as character offsets. */
+export interface A4Highlight {
+  readonly start: number;
+  readonly end: number;
+}
+
 /** Events the element dispatches (bubbling and composed), with their details. */
 export interface A4SheetEventMap {
   "a4-focus": CustomEvent<null>;
   "a4-render": CustomEvent<A4Render>;
   "a4-viewchange": CustomEvent<A4ViewChange>;
   "a4-posechange": CustomEvent<Pose>;
+  "a4-mark": CustomEvent<A4MarkDetail>;
 }
 
 export const A4_EVENTS = {
@@ -284,6 +335,7 @@ export const A4_EVENTS = {
   render: "a4-render",
   viewChange: "a4-viewchange",
   poseChange: "a4-posechange",
+  mark: "a4-mark",
 } as const satisfies Record<string, keyof A4SheetEventMap>;
 
 type Detail<K extends keyof A4SheetEventMap> = A4SheetEventMap[K] extends CustomEvent<infer D> ? D : never;

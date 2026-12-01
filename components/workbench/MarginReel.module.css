@@ -1,0 +1,40 @@
+/* The margin's controls on the desk (margin-reel spec): the reel, and the
+   "Margin shows" and Markers selects beside it, at the desk's bottom left
+   (.margin-controls in app/globals.css). */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* The reel's size before it loads, so nothing shifts when it does. */
+  .reel {
+    width: 172px;
+    height: 72px;
+  }
+
+  .selects {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-12);
+    color: var(--muted);
+  }
+
+  .field select {
+    min-width: 104px;
+    border-radius: var(--radius-6);
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+  }
+}

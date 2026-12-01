@@ -195,6 +195,17 @@ export class PaperView {
     if (dirty) renderer.render();
   }
 
+  /** The paper point (mm) under a client-space point, or null off the paper. */
+  pageAt(clientX: number, clientY: number): { readonly x: number; readonly y: number } | null {
+    const hit = this.#life.renderer?.pick(clientX, clientY);
+    return hit ? { x: hit.x, y: hit.y } : null;
+  }
+
+  /** Whether a drag (selecting or orbiting) is in progress. */
+  get dragging(): boolean {
+    return this.#drag !== null;
+  }
+
   /** The text offset under a client-space point, or null off the text. */
   #offsetAt(clientX: number, clientY: number): number | null {
     const model = this.#frame?.model;

@@ -52,6 +52,30 @@ export const PALETTE = {
   },
   /** Model lenses: one violet whose opacity follows a cell's value. */
   model: { rgb: "109, 40, 217", maxAlpha: 0.5 },
+  /**
+   * The art deco desk style (desk-style spec): the reel's lacquer, brass, and
+   * ivory, the highlight under a marked word, and the margin marks' data
+   * colors. The same in both themes, as objects on the desk. Each data color
+   * but pewter keeps a contrast of at least 3:1 against the paper (a test
+   * checks).
+   */
+  deco: {
+    lacquer: "#151311",
+    brassLight: "#f1d9a0",
+    brass: "#a87a2e",
+    brassDark: "#6e5221",
+    ivory: "#efe6cf",
+    highlight: "rgba(197, 154, 78, 0.32)",
+    jade: "#1f7a5a",
+    lapis: "#2b4f9e",
+    amethyst: "#6b3fa0",
+    lilac: "#9a7cc6",
+    vermilion: "#c2381e",
+    coral: "#d06a4a",
+    pewter: "#a7a399",
+    /** Every mark and lozenge when the marks are muted: pewter at 45%. */
+    muted: "rgba(167, 163, 153, 0.45)",
+  },
 } as const;
 
 /** "overflowWash" → "overflow-wash". */

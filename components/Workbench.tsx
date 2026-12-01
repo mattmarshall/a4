@@ -9,18 +9,20 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeImport, MAX_IMPORT_FILE_BYTES } from "@/lib/archive";
-import type { LensId } from "@/lib/page";
-import type { A4Plane, LensAttr } from "@/lib/render";
+import { layoutRows } from "@/lib/page";
+import type { A4MarkDetail } from "@/lib/render";
 import {
   type ModelCard,
   type FindingResult,
   type PluginId,
   pluginIdOf,
+  RESTATE_SIMILARITY,
   type TransformResult,
   SEMANTIC_REPETITION,
 } from "@/lib/models";
 import { SAMPLE_PAIRS, TEMPLATES } from "@/lib/content";
-import { changedRows, changesPlane, isLetterPath, type Letter, LetterState, type SealVerdict } from "@/lib/desk";
+import type { RowReading } from "@/lib/analysis";
+import { isLetterPath, type Letter, LetterState, type SealVerdict } from "@/lib/desk";
 import {
   SETTINGS,
   DEFAULT_SERVE_PORT,
@@ -39,7 +41,7 @@ import type { A4SheetHandle } from "./A4Sheet";
 import { formatByteLimit } from "./analysis-copy";
 import { ComparePanel } from "./ComparePanel";
 import { ConsentDialog } from "./ConsentDialog";
-import { LETTER_VIEW_WORDS, sameLetterDay, sealedNotice } from "./desk-copy";
+import { sameLetterDay, sealedNotice } from "./desk-copy";
 import { LibraryPanel, type FolderActions, type LibraryActions, type PageActions } from "./LibraryPanel";
 // Named apart from the Library panel's actions below.
 import { libraryActions as actionNames, libraryConfirm, libraryNotices } from "./library-copy";
@@ -56,6 +58,8 @@ import { useModels } from "./useModels";
 import { useSetting } from "./useSetting";
 import { NO_WEBGPU } from "./view-copy";
 import { saveFile } from "./workbench/download";
+import { PageCard, RowCard } from "./workbench/MarginCards";
+import { MarginReel } from "./workbench/MarginReel";
 import { HelpMenu, PageMenu, ViewMenu } from "./workbench/menus";
 import { SheetStage } from "./workbench/SheetStage";
 import { letterViewShown, stageOf } from "./workbench/stage";
@@ -63,6 +67,7 @@ import { DocTitle, Topbar } from "./workbench/Topbar";
 import { useAnalysis } from "./workbench/useAnalysis";
 import { useLayout } from "./workbench/useLayout";
 import { lensSources } from "./workbench/model-lens";
+import { useMarginMarks } from "./workbench/useMarginMarks";
 import { useModelLens } from "./workbench/useModelLens";
 import { usePendingConsent } from "./workbench/usePendingConsent";
 import { usePens } from "./workbench/usePens";
@@ -75,10 +80,6 @@ import { type DemoSession, startOverDemo } from "./workspace/demo-workspace";
 import { useWorkspaceApi } from "./workspace/useWorkspace";
 
 type Toast = { message: string; tone: "info" | "warn" };
-
-/** The plane Show changes paints on the opened letter, and the lens that shows it. */
-const CHANGES_PLANE = "changes";
-const CHANGES_LENS: LensAttr = `model:${CHANGES_PLANE}`;
 
 /** The letter view's captions: the opened letter's, and the letter before it's in A. */
 function letterCaptions(viewSlot: Slot, opened: Letter, before: Letter | null): Partial<Record<Slot, ReactNode>> {
@@ -110,7 +111,6 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const lib = useWorkspaceApi(notify, demo?.workspace ?? null);
   const layout = useLayout();
   const [presetId] = useSetting(SETTINGS.preset);
-  const [lens, setLens] = useSetting(SETTINGS.lens);
   const [grid] = useSetting(SETTINGS.grid);
   const [render] = useSetting(SETTINGS.render);
   const [gpuMissing, setGpuMissing] = useState(false);
@@ -181,13 +181,9 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     specs: { a: specA, b: specB },
     compare,
     target,
-    lens,
+    // The margin stack chooses the built-in lens (useMarginMarks); a model lens overrides it.
+    lens: "ink",
   });
-
-  function chooseLens(id: LensId) {
-    modelLens.off();
-    setLens(id);
-  }
 
   /** A card's "Show on the page": its first plane's lens. */
   function showPlugin(id: PluginId) {
@@ -436,22 +432,38 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const { setLetterChrome } = layout;
   useEffect(() => setLetterChrome(letterView), [letterView, setLetterChrome]);
 
-  // Show changes: the opened letter's rows whose line isn't in the letter before, as a pale plane on B.
-  const changesOn = letterView && showChanges && beforeLetter !== null;
-  const beforeText = slots.a.text;
-  const openedText = slots.b.text;
-  const changes = useMemo<A4Plane | null>(() => {
-    if (!changesOn) return null;
-    const rows = changedRows(beforeText, openedText, specB.cols);
-    return { text: openedText, values: changesPlane(openedText, rows, specB), label: LETTER_VIEW_WORDS.showChanges };
-  }, [changesOn, beforeText, openedText, specB]);
-  // The letter view shows ink, or the changes plane; the workbench, the chosen lens.
-  let sheetLens: LensAttr = modelLens.sheetLens;
-  if (letterView) sheetLens = changes ? CHANGES_LENS : "ink";
-  const letterPlanes = useMemo(
-    () => ({ a: undefined, b: changes ? { [CHANGES_PLANE]: changes } : undefined }),
-    [changes],
-  );
+  // The margin marks: each sheet's readout, marks, lens, and the open card (margin-marks spec).
+  const margin = useMarginMarks({
+    texts: { a: slots.a.text, b: slots.b.text },
+    specs: { a: specA, b: specB },
+    compare,
+    letterView,
+    letterPair: compare && letterIn("a") !== null && letterIn("b") !== null,
+    showChanges,
+    semantic: modelLens.semantic,
+    restateAt: RESTATE_SIMILARITY,
+    model: { active: modelLens.active !== null, lens: modelLens.sheetLens, planes: modelLens.planes },
+  });
+  const { closeCard, openCard } = margin;
+  /** The pointer reached a mark on sheet `slot`, or left its marks. */
+  function onMark(slot: Slot, detail: A4MarkDetail) {
+    if (detail.target === null || !detail.bounds) {
+      margin.closeSoon();
+      return;
+    }
+    openCard({ slot, kind: detail.target, row: detail.row, bounds: detail.bounds });
+  }
+  /** Ctrl+.: the card for the caret's row on the active sheet. */
+  function openCaretCard() {
+    const handle = handles[target].current;
+    const offset = handle?.caretOffset();
+    if (!handle || offset === null || offset === undefined) return;
+    const rows = layoutRows(slots[target].text, stage.specs[target].cols);
+    let row = rows.findIndex((r) => offset >= r.start && offset <= r.end);
+    if (row < 0) row = Math.max(0, rows.length - 1);
+    const bounds = handle.markBounds(row);
+    if (bounds) openCard({ slot: target, kind: "row", row, bounds });
+  }
 
   useShortcuts({
     save: () =>
@@ -462,7 +474,11 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     toggleFocus: () => {
       if (!letterView) layout.setFocus(!layout.focus);
     },
-    escape: layout.dismiss,
+    escape: () => {
+      if (margin.card) closeCard();
+      else layout.dismiss();
+    },
+    rowCard: openCaretCard,
   });
 
   async function seal(verdict: SealVerdict, reason: string, name: string): Promise<string | null> {
@@ -535,7 +551,7 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   const { focus } = layout;
   const showLibrary = layout.library && !focus && !letterView;
   const showInspector = layout.inspector && !focus && !letterView;
-  const legendShown = !letterView && (Boolean(modelLens.active) || lens !== "ink");
+  const legendShown = !letterView && (Boolean(modelLens.active) || margin.legendLens !== null);
 
   // A letter in the active slot: a draft can be sealed; anything else shows its seal.
   let letterActions: ReactNode = null;
@@ -599,9 +615,6 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           layout={stage.layout}
           title={<DocTitle page={page} folderName={folderName} onRename={lib.renamePage} />}
           pens={pens}
-          lens={lens}
-          modelLens={modelLens}
-          onLens={chooseLens}
           verdict={targetAnalysis.assessment.verdict}
           fullLoads={demo !== null}
         >
@@ -670,8 +683,24 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           ready={ready}
           failure={lib.failure}
           specs={{ a: specA, b: specB }}
-          lens={sheetLens}
-          planes={letterView ? letterPlanes : modelLens.planes}
+          lens={modelLens.sheetLens}
+          planes={modelLens.planes}
+          margins={margin.sheets}
+          marksMode={margin.marksMode}
+          onMark={onMark}
+          deskLead={
+            letterView
+              ? null
+              : (light) => (
+                  <MarginReel
+                    stack={margin.stack}
+                    onStack={margin.setStack}
+                    markers={margin.markers}
+                    onMarkers={margin.setMarkers}
+                    light={light}
+                  />
+                )
+          }
           render={effectiveRender}
           zoom={layout.sheetMm(effectiveRender === "flat")}
           grid={grid}
@@ -712,7 +741,7 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
         >
           {legendShown && !focus ? (
             <figure className="lens-chip" aria-label="Lens legend" data-print="hide">
-              <LensLegend lens={lens} model={modelLens.legend} />
+              <LensLegend lens={margin.legendLens ?? "ink"} model={modelLens.legend} />
               {modelLens.remoteStale ? (
                 <button type="button" className="btn btn-outline" onClick={modelLens.rescore}>
                   Score again…
@@ -731,6 +760,39 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
             </div>
           ) : null}
         </SheetStage>
+
+        {margin.card?.kind === "row" &&
+        margin.card.row !== null &&
+        margin.readouts[margin.card.slot].rows[margin.card.row] ? (
+          <RowCard
+            row={margin.readouts[margin.card.slot].rows[margin.card.row] as RowReading}
+            stack={margin.effectiveStack}
+            cols={stage.specs[margin.card.slot].cols}
+            reference={margin.referenceKind(margin.card.slot)}
+            restateAt={margin.readouts[margin.card.slot].semantic ? RESTATE_SIMILARITY : null}
+            bounds={margin.card.bounds}
+            marked={margin.marked?.slot === margin.card.slot ? margin.marked.term : null}
+            onPage={letterView ? showChanges : margin.onPage}
+            onEnter={margin.keepOpen}
+            onLeave={margin.closeSoon}
+            onGoTo={(row) => {
+              const slot = margin.card?.slot ?? target;
+              margin.goTo(row, handles[slot].current?.markBounds(row) ?? null);
+            }}
+            onMark={(term) => margin.card && margin.toggleMark(margin.card.slot, term)}
+            onTogglePage={() => (letterView ? setShowChanges((on) => !on) : margin.setOnPage(!margin.onPage))}
+          />
+        ) : null}
+        {margin.card?.kind === "page" ? (
+          <PageCard
+            readout={margin.readouts[margin.card.slot]}
+            verdict={(margin.card.slot === "a" ? a : b).analysis.assessment.verdict}
+            reference={margin.referenceKind(margin.card.slot)}
+            bounds={margin.card.bounds}
+            onEnter={margin.keepOpen}
+            onLeave={margin.closeSoon}
+          />
+        ) : null}
 
         {showInspector ? (
           <aside className="inspector" aria-label="Inspector" data-print="hide">

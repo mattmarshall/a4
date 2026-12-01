@@ -33,6 +33,10 @@ interface A4SheetAttributes {
   zoom?: number | `${number}` | "fit" | undefined;
   /** boolean: present shows the cell grid */
   grid?: boolean | undefined;
+  /** shown, muted (gray and faint), or hidden: the margin's row marks */
+  marks?: "shown" | "muted" | "hidden" | undefined;
+  /** -1 to 100000 */
+  "lens-row"?: number | `${number}` | undefined;
   /** accessible name */
   label?: string | undefined;
   /** boolean: present stops editing; selecting and copying still work */

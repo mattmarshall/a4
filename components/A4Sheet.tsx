@@ -18,6 +18,10 @@ import {
   defineSheetElement,
   toAttributes,
   type A4AttributeName,
+  type A4Bounds,
+  type A4Highlight,
+  type A4MarkDetail,
+  type A4Marks,
   type A4Plane,
   type A4Render,
   type A4RenderRequest,
@@ -35,6 +39,10 @@ export interface A4SheetHandle {
   select(start: number, end: number): void;
   /** Play the letter fold. */
   fold(): void;
+  /** The caret's offset in the text, or null before the element is ready. */
+  caretOffset(): number | null;
+  /** A row's mark, or the page mark, in client coordinates; null before the element is ready. */
+  markBounds(row: number | "page"): A4Bounds | null;
 }
 
 export interface A4SheetProps {
@@ -59,7 +67,17 @@ export interface A4SheetProps {
   /** Stop editing (a sealed letter); selecting and copying still work. */
   readOnly?: boolean | undefined;
   className?: string | undefined;
+  /** The margin's row marks, for the text they name; null shows the gray gauge. */
+  marks?: A4Marks | null | undefined;
+  /** shown, muted, or hidden. */
+  marksMode?: "shown" | "muted" | "hidden" | undefined;
+  /** The row the lens is limited to, or -1 (the default) for every row. */
+  lensRow?: number | undefined;
+  /** Highlighted spans of `text`; null clears them. */
+  highlights?: { readonly text: string; readonly ranges: readonly A4Highlight[] } | null | undefined;
   onFocus?: () => void;
+  /** The pointer reached a mark, or left the marks. */
+  onMark?: (detail: A4MarkDetail) => void;
   onRender?: (render: A4Render) => void;
   onViewChange?: (view: A4ViewChange) => void;
   onPoseChange?: (pose: Pose) => void;
@@ -112,6 +130,14 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
           el.setSelectionRange(start, end);
         }),
       fold: () => whenDefined((el) => el.fold()),
+      caretOffset: () => {
+        const el = host.current;
+        return el && typeof el.selectionStart === "number" ? el.selectionStart : null;
+      },
+      markBounds: (row) => {
+        const el = host.current;
+        return el && typeof el.markBounds === "function" ? el.markBounds(row) : null;
+      },
     };
   }, []);
 
@@ -128,6 +154,7 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
     const onRender = (e: CustomEvent<A4Render>) => latest.current.onRender?.(e.detail);
     const onView = (e: CustomEvent<A4ViewChange>) => latest.current.onViewChange?.(e.detail);
     const onPose = (e: CustomEvent<Pose>) => latest.current.onPoseChange?.(e.detail);
+    const onMark = (e: CustomEvent<A4MarkDetail>) => latest.current.onMark?.(e.detail);
     el.addEventListener("input", onInput);
     el.addEventListener(A4_EVENTS.focus, onFocus);
     // Any press on the sheet (typing target, drag, or orbit) also makes it active.
@@ -135,6 +162,7 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
     el.addEventListener(A4_EVENTS.render, onRender);
     el.addEventListener(A4_EVENTS.viewChange, onView);
     el.addEventListener(A4_EVENTS.poseChange, onPose);
+    el.addEventListener(A4_EVENTS.mark, onMark);
     return () => {
       el.removeEventListener("input", onInput);
       el.removeEventListener(A4_EVENTS.focus, onFocus);
@@ -142,8 +170,44 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
       el.removeEventListener(A4_EVENTS.render, onRender);
       el.removeEventListener(A4_EVENTS.viewChange, onView);
       el.removeEventListener(A4_EVENTS.poseChange, onPose);
+      el.removeEventListener(A4_EVENTS.mark, onMark);
     };
   }, []);
+
+  // Marks and highlights: set when they change (by identity), cleared when null.
+  const { marks, highlights } = props;
+  useEffect(() => {
+    let cancelled = false;
+    void ensureDefined().then(() => {
+      const el = host.current;
+      if (cancelled || !el) return;
+      if (!marks) {
+        el.clearMarks();
+        return;
+      }
+      try {
+        el.setMarks(marks);
+      } catch {
+        // Marks for another preset's grid: show the gray gauge rather than crash the page.
+        el.clearMarks();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [marks]);
+  useEffect(() => {
+    let cancelled = false;
+    void ensureDefined().then(() => {
+      const el = host.current;
+      if (cancelled || !el) return;
+      if (highlights) el.setHighlights(highlights.text, highlights.ranges);
+      else el.clearHighlights();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [highlights]);
 
   // Value: only when it differs, so the caret stays put while typing.
   useEffect(() => {
@@ -171,6 +235,8 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
   const { preset, lens, render, pose, tilt, turn, light, zoom, grid, label } = props;
   const readOnly = props.readOnly ?? false;
   const size = props.size ?? "a4";
+  const marksMode = props.marksMode ?? "shown";
+  const lensRow = props.lensRow ?? -1;
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -189,13 +255,15 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
       grid,
       label,
       readOnly,
+      marks: marksMode,
+      lensRow,
     });
     for (const [name, value] of attributeWrites(attrs, written.current)) {
       if (value === null) el.removeAttribute(name);
       else el.setAttribute(name, value);
       written.current.set(name, value);
     }
-  }, [preset, size, lens, render, pose, tilt, turn, light, zoom, grid, label, readOnly]);
+  }, [preset, size, lens, render, pose, tilt, turn, light, zoom, grid, label, readOnly, marksMode, lensRow]);
 
   return <a4-sheet ref={host} class={props.className} />;
 });

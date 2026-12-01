@@ -5,6 +5,7 @@
  *
  * - Cmd/Ctrl+S saves now instead of opening the browser's save dialog.
  * - F toggles focus mode when nothing editable has focus.
+ * - Ctrl+. opens the margin card for the caret's row (margin-marks spec).
  * - Esc closes the innermost thing open. Menus, dialogs, and fields handle
  *   their own Esc first and mark it handled (`preventDefault`); otherwise Esc
  *   goes to `escape` (the pose panel, then focus mode).
@@ -16,6 +17,8 @@ export interface Shortcuts {
   save(): void;
   toggleFocus(): void;
   escape(): void;
+  /** Ctrl+.: the card for the caret's row. */
+  rowCard?(): void;
 }
 
 /** True when typing goes into a field or a sheet. */
@@ -49,6 +52,11 @@ export function useShortcuts(shortcuts: Shortcuts): void {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
         handlers.save();
+        return;
+      }
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === ".") {
+        e.preventDefault();
+        handlers.rowCard?.();
         return;
       }
       if (e.key === "Escape") {

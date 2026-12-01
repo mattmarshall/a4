@@ -22,6 +22,8 @@ export interface Paint2D {
   moveTo(x: number, y: number): void;
   lineTo(x: number, y: number): void;
   stroke(): void;
+  fill(): void;
+  closePath(): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { readonly fontBoundingBoxAscent: number; readonly fontBoundingBoxDescent: number };
 }

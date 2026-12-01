@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Josefin_Sans } from "next/font/google";
 import "./globals.css";
 
 const mono = IBM_Plex_Mono({
@@ -14,6 +14,14 @@ const sans = IBM_Plex_Sans({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600"],
   variable: "--font-plex-sans",
+  display: "swap",
+});
+
+/** The desk style's engraved capitals (desk-style spec), served with the app's other fonts. */
+const display = Josefin_Sans({
+  subsets: ["latin"],
+  weight: ["600"],
+  variable: "--font-josefin",
   display: "swap",
 });
 
@@ -33,7 +41,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${mono.variable} ${sans.variable}`}>
+    <html lang="en" className={`${mono.variable} ${sans.variable} ${display.variable}`}>
       <body>{children}</body>
     </html>
   );

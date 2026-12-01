@@ -39,6 +39,27 @@ export class FlatView {
     for (const node of [this.#paper, this.#page, this.#grain, input]) this.element.appendChild(node);
   }
 
+  /** The paper point (mm) under a client-space point, with the page canvas's box; null before a draw. */
+  pageAt(clientX: number, clientY: number): { readonly x: number; readonly y: number } | null {
+    const scale = this.#shown?.settings.scale;
+    if (!scale) return null;
+    const rect = this.#page.getBoundingClientRect();
+    return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
+  }
+
+  /** A paper box (mm) in client coordinates; null before a draw. */
+  clientBox(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): { left: number; top: number; width: number; height: number } | null {
+    const scale = this.#shown?.settings.scale;
+    if (!scale) return null;
+    const rect = this.#page.getBoundingClientRect();
+    return { left: rect.left + x * scale, top: rect.top + y * scale, width: w * scale, height: h * scale };
+  }
+
   draw(model: PageModel, settings: FlatSettings): void {
     const shown = this.#shown;
     if (

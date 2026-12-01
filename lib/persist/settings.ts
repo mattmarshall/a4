@@ -17,7 +17,17 @@
 import { browserKeyValue, type KeyValue } from "../platform/key-value.ts";
 import { pageRefCodec } from "./store/refs.ts";
 import { formatServedConnection, parseServedConnection, type ServedConnection } from "./store/served.ts";
-import { DEFAULT_PRESET, LENS_IDS, PRESET_IDS, type LensId, type PresetId } from "../page/index.ts";
+import {
+  DEFAULT_PRESET,
+  LENS_IDS,
+  MARGIN_STACKS,
+  MARKERS_MODES,
+  PRESET_IDS,
+  type LensId,
+  type MarginStack,
+  type MarkersMode,
+  type PresetId,
+} from "../page/index.ts";
 import type { IdCodec } from "./store/types.ts";
 import type { PageRef } from "./store/refs.ts";
 import type { LibraryId } from "./store/wire.ts";
@@ -44,6 +54,12 @@ export function choiceCodec<T extends string>(values: readonly T[]): IdCodec<T> 
     format: (value) => value,
   };
 }
+
+/** A margin stack, or null while none has been chosen (the old lens setting picks the first). */
+const marginStackCodec: IdCodec<MarginStack | null> = {
+  parse: (raw) => MARGIN_STACKS.find((s) => s === raw) ?? null,
+  format: (stack) => stack ?? "",
+};
 
 /** A boolean stored as "1" or "0"; any other stored value reads as false. */
 export const flagCodec: IdCodec<boolean> = {
@@ -125,6 +141,12 @@ export const SETTINGS = {
   servedOpenB: defineSetting({ key: "served:open:b", codec: openRefCodec, default: null }),
   /** The name written into the postmarks of letters sealed in this browser. */
   signer: defineSetting<string | null>({ key: "signer", codec: nameCodec, default: null }),
+  /** What the margin's marks show (margin-marks spec); null until chosen, so the old lens can pick it once. */
+  marginStack: defineSetting<MarginStack | null>({ key: "margin-stack", codec: marginStackCodec, default: null }),
+  /** Whether the margin's marks are shown, muted, or hidden. */
+  markers: defineSetting<MarkersMode>({ key: "markers", codec: choiceCodec(MARKERS_MODES), default: "shown" }),
+  /** Whether the margin stack's lens is shown on the whole page. */
+  stackOnPage: defineSetting({ key: "stack-on-page", codec: flagCodec, default: false }),
   /** Letters open in the letter view: on when a letter is opened, off on Workbench (letter-view spec). */
   letterView: defineSetting({ key: "letter-view", codec: flagCodec, default: false }),
 } as const;

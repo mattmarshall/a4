@@ -79,3 +79,32 @@ test("the color parser reads the forms the sources use", () => {
   assert.deepEqual(parseColor("rgb(109 40 217 / 0.5)"), [109, 40, 217, 0.5]);
   assert.equal(parseColor("rgba(var(--a4-model-rgb), 0)"), null);
 });
+
+/** WCAG relative luminance of an opaque color. */
+function luminance([r, g, b]: readonly number[]): number {
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r ?? 0) + 0.7152 * lin(g ?? 0) + 0.0722 * lin(b ?? 0);
+}
+
+test("the desk style's colors are custom properties named --a4-deco-*", () => {
+  const byName = new Map(paletteCustomProperties());
+  for (const [name, value] of Object.entries(PALETTE.deco)) {
+    const prop = `--a4-deco-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    assert.equal(byName.get(prop), value, prop);
+  }
+});
+
+test("each margin data color but pewter reads at 3:1 or more against the paper", () => {
+  const paper = parseColor(PALETTE.paper);
+  assert.ok(paper);
+  const { jade, lapis, amethyst, lilac, vermilion, coral, brass } = PALETTE.deco;
+  for (const [name, value] of Object.entries({ jade, lapis, amethyst, lilac, vermilion, coral, brass })) {
+    const color = parseColor(value);
+    assert.ok(color, name);
+    const ratio: number = (luminance(paper) + 0.05) / (luminance(color) + 0.05);
+    assert.ok(ratio >= 3, `${name} ${value}: ${ratio.toFixed(2)}`);
+  }
+});

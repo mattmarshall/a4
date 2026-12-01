@@ -59,7 +59,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm a4 serve <folder> [--port <n>] [--origin <url>] [--new-token]` | Serve a library of Markdown files to A4 on this machine (see "Served library") |
 | `pnpm a4 plugin keygen \| pack \| verify` | Make signing keys, and pack and check plugin packages (see "Third-party plugins") |
 | `node --env-file=.env.local scripts/fit-smoke.ts [out.md] [--rows N]` | One real Fit to page run against Claude with your key (a few cents). `--rows` shrinks the page |
-| `node scripts/screenshots.ts capture <dir> [--url <origin>]` | Capture 33 fixed views of a running server (default `pnpm start` on port 4173) in headless Chrome, in light and dark: Single, Compare, both drawers, focus mode, every lens, the prose pages, and print to PDF. Keep captures under `.screenshots/` (ignored by git) |
+| `node scripts/screenshots.ts capture <dir> [--url <origin>]` | Capture 31 fixed views of a running server (default `pnpm start` on port 4173) in headless Chrome, in light and dark: Single, Compare, both drawers, focus mode, each margin stack on the page, the prose pages, and print to PDF. Keep captures under `.screenshots/` (ignored by git) |
 | `node scripts/screenshots.ts compare <a> <b>` | Compare two captures pixel by pixel, and their PDF page counts. Writes `<view>.diff.png` for each view that differs, and exits 1 |
 | `pnpm run deploy` | Deploy the Worker to Cloudflare (see below). Use `run`: bare `pnpm deploy` is a built-in pnpm command |
 
@@ -127,7 +127,6 @@ other control is one click away.
   - the A4 mark;
   - **Pages**, which opens the library;
   - the page's name and save status;
-  - the lens, with **Semantic** beside the built-in lenses;
   - **Single** or **Compare**;
   - zoom: −, the percentage (select it to fit the page again), and +;
   - three menus, described below;
@@ -145,8 +144,41 @@ other control is one click away.
   (`/element`).
 - **On the desk**: in 3D, **Fold** plays the letter fold, and **Pose…** opens
   the fold, curl, tilt, turn, and light controls in a small panel. Close it
-  with × or Esc. Any lens other than Ink shows its legend as a chip in the
-  desk's lower-left corner.
+  with × or Esc. At the desk's lower left sit the margin's controls (see
+  "Margin marks"), and a lens on the page shows its legend just above them.
+- **Margin marks**: the right margin draws a mark per row, which is a map of
+  the page at a glance (margin-marks spec).
+  - **A mark's length** is how full its row is; **its color** shows the
+    margin stack; **a lozenge** marks a finding: brass for a warning
+    (restates another line, duplicates one, or runs past the page), gray for
+    a note (a word used 4 or more times, or a row 95% full).
+  - **Stacks:**
+    - **Shape:** prose jade, structured brass, headings lapis.
+    - **Cost:** characters per estimated token, vermilion under 3.3 and coral
+      under 3.8.
+    - **Repetition:** amethyst for a line that restates another (0.85 or
+      more, once the Semantic lens has scored the page) or holds a word used
+      6 or more times, and lilac for 3 to 5.
+    - **Changes:** lapis for lines not in the letter before, or the other
+      sheet in Compare.
+  - **Choosing a stack:** **Margin shows**, a select, is the control. Beside
+    it, an art deco reel mirrors it: an endless drum of names behind a brass
+    bezel, with a knurled knob on its end. Scroll over it, drag the drum or
+    the knob, or click the name above or below. It turns at the wheel's own
+    speed and settles on a name, changing the marks once it's at rest. A desk
+    scroll passing over it keeps scrolling. It's drawn in WebGPU under the
+    desk lamp, or in 2D without it, and loads on first use.
+  - **Markers:** Shown, Muted (gray and faint), or Hidden (no row marks; the
+    page mark stays).
+  - **Cards:** hover a mark, or press **Ctrl+.** on a row, for that line's
+    card. It shows the stack's reading first, then the other stacks', then
+    the findings. **Go to row N** follows a restatement or duplicate,
+    **Mark "word"** highlights a repeated word across the page, and **Show
+    on the page** applies the stack's lens to the whole page (Structure,
+    Tokens, Repetition, or the changes wash). While a card is open, its row
+    previews that lens. Esc closes it.
+  - **The page mark**, above the marks, shows rows used. Hover it for rows,
+    tokens, the verdict, changed lines, and rows with findings.
 - **Inspector**: the analysis on the right, in sections:
   - Verdict, The page, and Findings start open.
   - Shape, Most repeated, and Models start closed.
@@ -185,7 +217,14 @@ other control is one click away.
   and findings. Thresholds live in `DEFAULT_CONFIG` (`lib/analysis/config.ts`),
   each citing the spec that pins it or marked unspecified.
 - **Lenses** (`lib/analysis/lenses.ts`): Ink, Syntax, Repetition, Structure, and
-  Tokens. They are presentation only and never change the text.
+  Tokens. They are presentation only and never change the text. The workbench
+  chooses one through the margin stack's Show on the page; the element takes
+  any of them.
+- **Margin marks** (`lib/analysis/readout.ts`, `marks.ts`): a pure readout of
+  each row (fill, kind, tokens, repeated words, duplicates, restatements from
+  the semantic model's findings, changes against a reference, and findings),
+  and each stack's tone per row. The app colors the tones from
+  `PALETTE.deco`, and one painter (`paintMarks`) draws them in 3D and Flat.
 - **Styles** (`app/globals.css`, and a `*.module.css` beside each panel):
   - Every rule sits in a cascade layer, lowest first: Tailwind's `theme`,
     `tokens`, `base` (Tailwind's preflight, then ours), `components`,
@@ -233,6 +272,8 @@ both edit the same text.
 | `preset` | `terminal`, `pica`, `elite`, `dense` |
 | `size` | `a4` (the default), `a5`, or `a6`: the paper, down the fold ladder (see "Page sizes") |
 | `lens` | `ink`, `syntax`, `repetition`, `structure`, `tokens`, or `model:<name>` for a plane set with `setPlane` |
+| `lens-row` | A row index (from 0) to show the lens on that row alone, or `-1` (the default) for every row |
+| `marks` | `shown` (the default), `muted` (every mark gray and faint), or `hidden` (no row marks; the page mark stays) |
 | `fold-bottom`, `fold-top`, `curl` | 0 to 1. Curl and folds are exclusive. |
 | `tilt`, `turn`, `light` | 0–65°, −180–180°, and light azimuth in degrees |
 | `zoom` | CSS px per millimeter, or `fit` (the default) |
@@ -263,10 +304,23 @@ the sheet under another tag too; each extra name gets its own subclass.
   `text`; otherwise the sheet shows Ink. A plane of the wrong size throws a
   `RangeError`. `removePlane(name)` drops one, and `planeNames` lists them.
   The React wrapper takes them as a `planes` prop.
+- **Margin marks**: the right margin draws a bar per used row, as long as the
+  row's ink. `setMarks({ text, rows, page })` colors them: one
+  `{ color, finding, ring }` per row of `text`'s grid (`finding` is 0, 1 for
+  a note's pewter lozenge, or 2 for a warning's brass one), and an optional
+  page mark above row 1. They're drawn while the sheet holds `text`, and the
+  gray gauge otherwise. The wrong number of rows throws a `RangeError`, and
+  `clearMarks()` goes back to the gauge. `markBounds(row)` (or `"page"`)
+  gives a mark's box in client coordinates.
+- **Highlights**: `setHighlights(text, [{ start, end }])` washes those spans
+  in brass under the glyphs, in any lens, while the sheet holds `text`;
+  `clearHighlights()` removes them.
 - **Events**, all composed so they cross the shadow boundary: `input` on
   every edit, `a4-focus`, `a4-render` (`"3d"` or `"flat"` once settled),
-  `a4-viewchange` (`{ tilt, turn }` after a drag on the desk), and
-  `a4-posechange` (the pose after `fold()`).
+  `a4-viewchange` (`{ tilt, turn }` after a drag on the desk),
+  `a4-posechange` (the pose after `fold()`), and `a4-mark`
+  (`{ target, row, bounds }` when the pointer reaches a row's mark, the page
+  mark, or leaves them, in either rendering).
 - **Styling hooks**: `--a4-font`, `--a4-desk`, `--a4-3d-height`,
   `--a4-radius`, and `--a4-shadow`. `--a4-desk` is a `#rrggbb` color behind
   the 3D sheet, or `transparent` to show the page under it, as the workbench
@@ -472,7 +526,8 @@ The first bundled model. It finds sentences and fields that say the same
 thing in different words, which the string-based Repetition lens can't see.
 
 - **Using it.** In the inspector's Models section, choose **Download (38.0 MB)**
-  once. Then turn on the **Semantic** lens, next to the built-in lenses.
+  once. Then choose **Show on the page** on its card in Models. While it's on,
+  the Repetition stack's marks also flag lines that restate another.
   - The sheet tints each unit on a continuous scale by how close its nearest
     match is in meaning: faint at 0.60 (loosely related) up to the darkest
     at 1.0 (the same idea). Unrelated text stays clear.

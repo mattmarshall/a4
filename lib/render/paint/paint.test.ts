@@ -9,17 +9,18 @@ import { SHEET_STYLE } from "../element/style.ts";
 import { PALETTE } from "../palette.ts";
 import type { PaintSettings } from "./frame.ts";
 import { HEAT_MAX_ALPHA, heatFill } from "./heat.ts";
-import { pageModel, type PagePlane } from "./model.ts";
+import { pageModel, withMarks, type MarksMode, type PagePlane, type PaintMarks } from "./model.ts";
 import { paintPage } from "./page.ts";
 import type { Paint2D, PaintSurface } from "./paint2d.ts";
 import { printRows } from "./print.ts";
+import { markAt, markGeometry } from "./rules.ts";
 import { PAINT_THEME } from "./theme.ts";
 
 const T = PRESETS.terminal;
 const K = 4;
 
 interface Op {
-  op: "fillRect" | "fillText" | "stroke" | "clip";
+  op: "fillRect" | "fillText" | "stroke" | "clip" | "fill";
   args: (number | string)[];
   fill: string;
   font: string;
@@ -49,6 +50,10 @@ function recording(): { surface: PaintSurface; ops: Op[] } {
     stroke() {
       ops.push({ op: "stroke", args: [], fill: String(ctx.strokeStyle), font: ctx.font });
     },
+    fill() {
+      ops.push({ op: "fill", args: [], fill: String(ctx.fillStyle), font: ctx.font });
+    },
+    closePath() {},
     fillRect(x, y, w, h) {
       ops.push({ op: "fillRect", args: [x, y, w, h], fill: String(ctx.fillStyle), font: ctx.font });
     },
@@ -232,4 +237,128 @@ test("model lens tint: none at 0, proportional, strongest at 1, clamped", () => 
   assert.equal(alpha(heatFill(1)), HEAT_MAX_ALPHA);
   assert.equal(alpha(heatFill(2)), HEAT_MAX_ALPHA);
   assert.ok(Math.abs(alpha(heatFill(0.5)) - HEAT_MAX_ALPHA / 2) < 1e-4);
+});
+
+/** Paint `text` with row marks, a marks mode, highlights, and a lens on one row. */
+function paintMarked(
+  text: string,
+  marks: PaintMarks | undefined,
+  mode: MarksMode = "shown",
+  options: { lens?: LensId; lensRow?: number; highlights?: { start: number; end: number }[] } = {},
+) {
+  const { surface, ops } = recording();
+  const model = withMarks(
+    pageModel(text, T, options.lens ?? "ink", undefined, options.lensRow ?? -1),
+    marks,
+    mode,
+    options.highlights ?? [],
+  );
+  paintPage(surface, model, SETTINGS);
+  return ops;
+}
+
+const JADE = PALETTE.deco.jade;
+const rowMarks = (n: number, at: Record<number, { color?: string; finding?: 0 | 1 | 2; ring?: boolean }> = {}) =>
+  Array.from({ length: n }, (_, i) => ({
+    color: at[i]?.color ?? PALETTE.deco.pewter,
+    finding: at[i]?.finding ?? 0,
+    ring: at[i]?.ring,
+  }));
+
+test("marks: a row's bar takes its mark's color, and a warning draws a brass lozenge", () => {
+  const text = "one line\nsecond line\nthird line";
+  const ops = paintMarked(text, { rows: rowMarks(60, { 1: { color: JADE }, 2: { finding: 2 } }), page: null });
+  const g = markGeometry(T);
+  const jade = fills(ops, JADE);
+  assert.equal(jade.length, 1);
+  assert.ok(near(Number(jade[0]?.args[0]), g.x * K), "the bar starts at the marks' column");
+  assert.ok(Number(jade[0]?.args[1]) > cell(1, 0).y && Number(jade[0]?.args[1]) < cell(2, 0).y, "row 2's bar");
+  const lozenges = ops.filter((o) => o.op === "fill");
+  assert.deepEqual(
+    lozenges.map((o) => o.fill),
+    [PALETTE.deco.brass],
+  );
+});
+
+test("marks: with none set, every used row's bar is the gauge's gray", () => {
+  const ops = paintMarked("short\nshort too", undefined);
+  assert.equal(fills(ops, PAINT_THEME.gauge.normal).length, 2);
+  assert.equal(ops.filter((o) => o.op === "fill").length, 0, "no lozenges");
+});
+
+test("marks: muted draws every bar and lozenge in pewter at 45%, keeping their lengths", () => {
+  const text = "one line\nsecond line";
+  const shown = paintMarked(text, { rows: rowMarks(60, { 0: { color: JADE, finding: 1 } }), page: null });
+  const muted = paintMarked(text, { rows: rowMarks(60, { 0: { color: JADE, finding: 1 } }), page: null }, "muted");
+  assert.equal(fills(muted, JADE).length, 0);
+  const mutedBars = fills(muted, PALETTE.deco.muted);
+  assert.equal(mutedBars.length, 2);
+  assert.equal(mutedBars[0]?.args[2], fills(shown, JADE)[0]?.args[2], "same length");
+  assert.deepEqual(
+    muted.filter((o) => o.op === "fill").map((o) => o.fill),
+    [PALETTE.deco.muted],
+  );
+});
+
+test("marks: hidden draws no row marks, but the page mark stays", () => {
+  const marks = {
+    rows: rowMarks(60, { 0: { color: JADE, finding: 2 } }),
+    page: { color: PALETTE.deco.lapis, finding: 1 as const },
+  };
+  const ops = paintMarked("one line\nsecond line", marks, "hidden");
+  assert.equal(fills(ops, JADE).length, 0);
+  const page = fills(ops, PALETTE.deco.lapis);
+  assert.equal(page.length, 1, "the page mark's bar");
+  assert.ok(Number(page[0]?.args[1]) < T.marginY * K, "above row 1");
+  assert.deepEqual(
+    ops.filter((o) => o.op === "fill").map((o) => o.fill),
+    [PALETTE.deco.pewter],
+  );
+});
+
+test("marks: a ringed row gets a brass ring", () => {
+  const ops = paintMarked("one\ntwo", { rows: rowMarks(60, { 1: { ring: true } }), page: null });
+  assert.equal(ops.filter((o) => o.op === "stroke" && o.fill === PALETTE.deco.brass).length, 1);
+});
+
+test("lens-row: the lens shows on that row alone, and the others paint as Ink", () => {
+  const text = "# Heading\n\nA sentence that carries a relationship between two things.\nkey: value";
+  const ops = paintMarked(text, undefined, "shown", { lens: "structure", lensRow: 2 });
+  assert.equal(fills(ops, PAINT_THEME.bands.prose).length, 1);
+  assert.equal(fills(ops, PAINT_THEME.bands.heading).length, 0);
+  assert.equal(fills(ops, PAINT_THEME.bands.structured).length, 0);
+  const model = pageModel('{"a": 1}\n{"b": 2}', T, "syntax", undefined, 1);
+  assert.ok(
+    model.styles.slice(0, 8).every((s) => s === undefined),
+    "row 1 is plain",
+  );
+  assert.ok(
+    model.styles.slice(9).some((s) => s !== undefined),
+    "row 2 shows the lens",
+  );
+});
+
+test("highlights: each span is washed under the glyphs, in any lens", () => {
+  const text = "rollout one, rollout two";
+  const ops = paintMarked(text, undefined, "shown", {
+    lens: "structure",
+    highlights: [
+      { start: 0, end: 7 },
+      { start: 13, end: 20 },
+    ],
+  });
+  const washes = fills(ops, PALETTE.deco.highlight);
+  assert.equal(washes.length, 2);
+  assert.ok(near(Number(washes[1]?.args[0]), cell(0, 13).x));
+  assert.ok(near(Number(washes[1]?.args[2]), 7 * T.cellW * K));
+});
+
+test("markAt: the marks' column hits a row's mark, above row 1 the page mark, elsewhere nothing", () => {
+  const g = markGeometry(T);
+  const x = g.x + g.track / 2;
+  assert.deepEqual(markAt(x, T.marginY + 5.5 * T.cellH, T, 60), { target: "row", row: 5 });
+  assert.deepEqual(markAt(x, g.pageY, T, 60), { target: "page" });
+  assert.equal(markAt(T.marginX + 10, T.marginY + 5.5 * T.cellH, T, 60), null, "the text isn't a mark");
+  assert.equal(markAt(x, T.marginY + 70 * T.cellH, T, 60), null, "past the rows laid out");
+  assert.ok(g.right <= T.paperW, "the marks fit inside the paper");
 });

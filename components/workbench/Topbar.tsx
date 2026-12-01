@@ -1,16 +1,14 @@
 "use client";
 
 /**
- * The top bar: the Pages toggle, the open page's name and save status, the
- * lens, Single or Compare, zoom, the menus (passed as children), and the
- * Inspector toggle.
+ * The top bar: the Pages toggle, the open page's name and save status,
+ * Single or Compare, zoom, the menus (passed as children), and the Inspector
+ * toggle. The lens is chosen on the desk, by the margin stack (MarginReel).
  */
 
 import { PageLink } from "./PageLink";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { LENSES, type VerdictId } from "@/lib/analysis";
-import { remoteHost, SEMANTIC_REPETITION } from "@/lib/models";
-import type { LensId } from "@/lib/page";
+import type { VerdictId } from "@/lib/analysis";
 import type { PageName } from "@/lib/persist";
 import type { StageSlot } from "./stage";
 import { PenJobChip } from "../PenPanel";
@@ -18,9 +16,7 @@ import { VerdictChip } from "../MetricsPanel";
 import { SHARED_PILL } from "../share-copy";
 import { SaveStatusPill } from "./SaveStatusPill";
 import type { Layout } from "./useLayout";
-import { planeKey, type LensSource } from "./model-lens";
 import type { Pen } from "./usePens";
-import type { ModelLens } from "./useModelLens";
 
 function PageNameField({
   name,
@@ -71,16 +67,6 @@ function PageNameField({
   );
 }
 
-/** A model lens button's title: what the plane shows, who made it, and where it runs. */
-function lensTitle(source: LensSource): string {
-  if (source.pluginId === SEMANTIC_REPETITION.id) {
-    return "Model lens: sentences and fields that restate one another (runs in your browser)";
-  }
-  const host = remoteHost(source.card);
-  const where = host === null ? "runs in your browser" : `sends the page to ${host} after you confirm`;
-  return `Model lens: ${source.label}, from ${source.card.name}${source.publisher ? ` · ${source.publisher}` : ""} (${where})`;
-}
-
 /** The open page's name (editable for library pages) or file path, and its save status. */
 export function DocTitle({
   page,
@@ -123,9 +109,6 @@ export function Topbar({
   layout,
   title,
   pens,
-  lens,
-  modelLens,
-  onLens,
   verdict,
   fullLoads = false,
   children,
@@ -134,9 +117,6 @@ export function Topbar({
   title: ReactNode;
   /** Every pen: a running one shows its progress and Cancel. */
   pens: readonly Pen[];
-  lens: LensId;
-  modelLens: ModelLens;
-  onLens: (id: LensId) => void;
   /** The target page's verdict, shown while the inspector is hidden. */
   verdict: VerdictId;
   /** The A4 mark loads `/` afresh, unprefetched (the Letters demo). */
@@ -170,36 +150,6 @@ export function Topbar({
         ))}
 
         <span className="spacer" />
-
-        <fieldset className="seg" aria-label="Lens">
-          {LENSES.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              aria-pressed={!modelLens.active && lens === l.id}
-              title={l.hint}
-              onClick={() => onLens(l.id)}
-            >
-              {l.name}
-            </button>
-          ))}
-          {modelLens.sources.map((source) => {
-            const key = planeKey(source.pluginId, source.plane);
-            const on = modelLens.active !== null && planeKey(modelLens.active.pluginId, modelLens.active.plane) === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                className="lens-model"
-                aria-pressed={on}
-                title={lensTitle(source)}
-                onClick={() => modelLens.show(source)}
-              >
-                {source.pluginId === SEMANTIC_REPETITION.id ? "Semantic" : source.label}
-              </button>
-            );
-          })}
-        </fieldset>
 
         <fieldset className="seg" aria-label="View">
           <button type="button" aria-pressed={layout.mode === "single"} onClick={() => layout.setMode("single")}>

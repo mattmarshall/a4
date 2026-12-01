@@ -19,9 +19,12 @@
 
   :root {
     color-scheme: light;
-    /* stylelint-disable a4/known-tokens -- next/font defines the --font-plex-* properties in app/layout.tsx. */
+    /* stylelint-disable a4/known-tokens -- next/font defines the --font-plex-* and --font-josefin properties in app/layout.tsx. */
     --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, "SF Mono", "Menlo", monospace;
     --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+    /* The desk style's engraved capitals: the reel's names (desk-style spec). */
+    --font-display: var(--font-josefin), "Josefin Sans", ui-sans-serif, sans-serif;
     /* stylelint-enable a4/known-tokens */
 
     --desk: #dfdbd2;
@@ -101,6 +104,7 @@
     --z-focus-bar: 8;
     --z-topbar: 20;
     --z-menu: 30;
+    --z-card: 32;
     --z-drawer: 40;
     --z-toast: 50;
 
@@ -446,6 +450,14 @@
     right: 6px;
   }
 
+  /* The margin's controls (the reel and its selects) at the desk's bottom left. */
+  .margin-controls {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: var(--z-desk-tools);
+  }
+
   .lens-chip {
     position: absolute;
     left: 12px;
@@ -494,6 +506,11 @@
     display: flex;
     gap: 8px;
     margin-top: 4px;
+  }
+
+  /* With the margin's controls at the bottom left, the legend sits above them. */
+  .desk-frame[data-margin-controls] .lens-chip {
+    bottom: 96px;
   }
 
   /* The Letters demo's note: one line, that it's the demo and nothing is

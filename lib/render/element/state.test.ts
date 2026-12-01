@@ -119,3 +119,16 @@ test("size folds the paper down the ladder, keeping the preset, and bad sizes fa
   s = reduce(s, attr("size", null));
   assert.equal(s.spec.paper, "a4");
 });
+
+test("marks and lens-row: parsed, defaulted, and repainting the content", () => {
+  assert.equal(INITIAL_STATE.marks, "shown");
+  assert.equal(INITIAL_STATE.lensRow, -1);
+  const muted = reduce(INITIAL_STATE, attr("marks", "muted"));
+  assert.equal(muted.marks, "muted");
+  assert.equal(reduce(INITIAL_STATE, attr("marks", "loud")).marks, "shown", "invalid falls back");
+  assert.equal(changes(INITIAL_STATE, muted).content, true);
+  const row = reduce(INITIAL_STATE, attr("lens-row", "10"));
+  assert.equal(row.lensRow, 10);
+  assert.equal(changes(INITIAL_STATE, row).content, true);
+  assert.equal(reduce(row, attr("lens-row", null)).lensRow, -1);
+});

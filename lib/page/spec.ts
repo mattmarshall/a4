@@ -146,6 +146,20 @@ export const LENS_IDS = ["ink", "syntax", "repetition", "structure", "tokens"] a
 
 export type LensId = (typeof LENS_IDS)[number];
 
+/**
+ * The margin stacks (margin-marks spec): what the right margin's marks show.
+ * Their meaning is in lib/analysis/marks.ts; the ids are here so settings
+ * can name a stack without the analysis.
+ */
+export const MARGIN_STACKS = ["shape", "cost", "repetition", "changes"] as const;
+
+export type MarginStack = (typeof MARGIN_STACKS)[number];
+
+/** How the margin draws its marks. */
+export const MARKERS_MODES = ["shown", "muted", "hidden"] as const;
+
+export type MarkersMode = (typeof MARKERS_MODES)[number];
+
 export function isLensId(value: unknown): value is LensId {
   return typeof value === "string" && (LENS_IDS as readonly string[]).includes(value);
 }

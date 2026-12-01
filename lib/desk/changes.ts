@@ -6,59 +6,11 @@
  * and every row it wraps onto is marked with it. Pure: no DOM, no I/O.
  */
 
+import { matchedLines } from "../analysis/match.ts";
 import { layoutRows, type PageSpec } from "../page/index.ts";
 
 /** A marked cell's value in the plane: a pale wash, not the hot end of the lens's scale. */
 export const CHANGE_MARK = 0.3;
-
-/** Which lines of `after` have a match in `before`, by a longest common subsequence of whole lines. */
-function matchedLines(before: readonly string[], after: readonly string[]): boolean[] {
-  const matched = new Array<boolean>(after.length).fill(false);
-  // Lines shared at the start and the end match without the table.
-  let head = 0;
-  while (head < before.length && head < after.length && before[head] === after[head]) {
-    matched[head] = true;
-    head++;
-  }
-  let tail = 0;
-  while (
-    tail < before.length - head &&
-    tail < after.length - head &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  ) {
-    matched[after.length - 1 - tail] = true;
-    tail++;
-  }
-  const b = before.slice(head, before.length - tail);
-  const a = after.slice(head, after.length - tail);
-  if (!b.length || !a.length) return matched;
-
-  // lengths[i * w + j]: the longest common subsequence of b[i..] and a[j..].
-  const w = a.length + 1;
-  const lengths = new Uint32Array((b.length + 1) * w);
-  for (let i = b.length - 1; i >= 0; i--) {
-    for (let j = a.length - 1; j >= 0; j--) {
-      lengths[i * w + j] =
-        b[i] === a[j]
-          ? (lengths[(i + 1) * w + j + 1] ?? 0) + 1
-          : Math.max(lengths[(i + 1) * w + j] ?? 0, lengths[i * w + j + 1] ?? 0);
-    }
-  }
-  let i = 0;
-  let j = 0;
-  while (i < b.length && j < a.length) {
-    if (b[i] === a[j]) {
-      matched[head + j] = true;
-      i++;
-      j++;
-    } else if ((lengths[(i + 1) * w + j] ?? 0) >= (lengths[i * w + j + 1] ?? 0)) {
-      i++;
-    } else {
-      j++;
-    }
-  }
-  return matched;
-}
 
 /**
  * The visual rows of `after`, laid out at `cols` columns and counted from 0,

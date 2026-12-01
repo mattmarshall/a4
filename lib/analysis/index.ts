@@ -11,5 +11,19 @@ export { classifyLines, type LineKind } from "./classify.ts";
 export { compressibility } from "./compress.ts";
 export { DEFAULT_CONFIG } from "./config.ts";
 export { KIND_LABEL, LENSES, segmentsFor, type SegmentStyle } from "./lenses.ts";
+export {
+  type Marks,
+  type MarkTone,
+  marksFor,
+  STACK_LENS,
+} from "./marks.ts";
+export {
+  type PageReadout,
+  type RowFinding,
+  type RowReading,
+  rowReadout,
+  type SimilarPair,
+} from "./readout.ts";
 export type { Tone } from "./signals.ts";
 export { isSyntaxAt } from "./syntax.ts";
+export { termRanges } from "./terms.ts";

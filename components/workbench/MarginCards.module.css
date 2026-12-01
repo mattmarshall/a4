@@ -1,0 +1,67 @@
+/* The margin's cards (margin-marks spec): a row card and the page card,
+   framed in the desk style (deco.module.css) and placed beside the mark. */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  .card {
+    position: fixed;
+    z-index: var(--z-card);
+    width: 300px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .body {
+    padding: 10px 14px 12px;
+    font-size: var(--text-12-5);
+    line-height: 1.5;
+    color: var(--text);
+  }
+
+  .heading {
+    margin: 0 0 4px;
+    font-size: var(--text-13);
+    font-weight: 600;
+  }
+
+  .first {
+    margin: 0;
+  }
+
+  .rest {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  /* A double brass rule between the readings and the findings. */
+  .rule {
+    height: 3px;
+    margin: 8px 0;
+    border-top: 1px solid var(--a4-deco-brass);
+    border-bottom: 1px solid var(--a4-deco-brass);
+  }
+
+  .findings {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .findings li {
+    display: flex;
+    align-items: center;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+  }
+}

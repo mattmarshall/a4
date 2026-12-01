@@ -39,6 +39,10 @@ export interface SheetState {
   readonly grid: boolean;
   readonly label: string;
   readonly readOnly: boolean;
+  /** How the margin draws its row marks. */
+  readonly marks: "shown" | "muted" | "hidden";
+  /** The row the lens is limited to, or -1 for every row. */
+  readonly lensRow: number;
 }
 
 export const INITIAL_STATE: SheetState = {
@@ -52,6 +56,8 @@ export const INITIAL_STATE: SheetState = {
   grid: ATTRIBUTES.grid.default,
   label: ATTRIBUTES.label.default,
   readOnly: ATTRIBUTES.readOnly.default,
+  marks: ATTRIBUTES.marks.default,
+  lensRow: ATTRIBUTES.lensRow.default,
 };
 
 export type SheetAction =
@@ -118,6 +124,10 @@ function applyAttribute(state: SheetState, name: A4AttributeName, value: string 
       return { ...state, label: ATTRIBUTES.label.parse(value) };
     case "readonly":
       return { ...state, readOnly: ATTRIBUTES.readOnly.parse(value) };
+    case "marks":
+      return { ...state, marks: ATTRIBUTES.marks.parse(value) };
+    case "lens-row":
+      return { ...state, lensRow: Math.round(ATTRIBUTES.lensRow.parse(value)) };
     default:
       return assertNever(name);
   }
@@ -144,7 +154,7 @@ export function orbit(start: A4ViewChange, dx: number, dy: number): A4ViewChange
 
 /** What a state change makes a view redo. */
 export interface StateChanges {
-  /** The painted page: preset, lens, plane, or grid. */
+  /** The painted page: preset, lens, plane, grid, marks, or the lens's row. */
   readonly content: boolean;
   /** The camera: tilt, turn, light, or zoom. */
   readonly view: boolean;
@@ -163,7 +173,13 @@ const sameView = (a: SheetView, b: SheetView) => a.tilt === b.tilt && a.turn ===
 
 export function changes(prev: SheetState, next: SheetState): StateChanges {
   return {
-    content: prev.spec !== next.spec || prev.lens !== next.lens || prev.plane !== next.plane || prev.grid !== next.grid,
+    content:
+      prev.spec !== next.spec ||
+      prev.lens !== next.lens ||
+      prev.plane !== next.plane ||
+      prev.grid !== next.grid ||
+      prev.marks !== next.marks ||
+      prev.lensRow !== next.lensRow,
     view: !sameView(prev.view, next.view) || prev.zoom !== next.zoom,
     pose: !samePose(prev.pose, next.pose),
     render: prev.request !== next.request,

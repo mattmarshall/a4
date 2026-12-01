@@ -17,6 +17,8 @@ test("the element observes every attribute in the table, once", () => {
     "light",
     "zoom",
     "grid",
+    "marks",
+    "lens-row",
     "label",
     "readonly",
   ]);

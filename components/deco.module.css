@@ -1,0 +1,99 @@
+/* The art deco desk style's ornament (desk-style spec): stepped corners with
+   a double brass rule, the lozenge that marks a finding, the chevron that
+   points the way, and engraved capitals. Colors come from the palette's
+   --a4-deco-* properties, the same in both themes. */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  /* Stepped corners: each corner steps in twice, by --step. The frame is three
+     nested layers (brass, a gap of the surface, brass again) so the rule
+     follows the steps, which a border can't. */
+  .frame,
+  .frameGap,
+  .frameBody {
+    --step: 10px;
+
+    clip-path: polygon(
+      var(--step) 0,
+      calc(100% - var(--step)) 0,
+      calc(100% - var(--step)) calc(var(--step) / 2),
+      calc(100% - var(--step) / 2) calc(var(--step) / 2),
+      calc(100% - var(--step) / 2) var(--step),
+      100% var(--step),
+      100% calc(100% - var(--step)),
+      calc(100% - var(--step) / 2) calc(100% - var(--step)),
+      calc(100% - var(--step) / 2) calc(100% - var(--step) / 2),
+      calc(100% - var(--step)) calc(100% - var(--step) / 2),
+      calc(100% - var(--step)) 100%,
+      var(--step) 100%,
+      var(--step) calc(100% - var(--step) / 2),
+      calc(var(--step) / 2) calc(100% - var(--step) / 2),
+      calc(var(--step) / 2) calc(100% - var(--step)),
+      0 calc(100% - var(--step)),
+      0 var(--step),
+      calc(var(--step) / 2) var(--step),
+      calc(var(--step) / 2) calc(var(--step) / 2),
+      var(--step) calc(var(--step) / 2)
+    );
+  }
+
+  .frame {
+    padding: 1px;
+    background: var(--a4-deco-brass);
+  }
+
+  .frameGap {
+    padding: 2px;
+    background: var(--panel);
+  }
+
+  .frameBody {
+    padding: 1px;
+    background: var(--a4-deco-brass);
+  }
+
+  /* The text sits on the app theme's surface. */
+  .frameContent {
+    background: var(--panel);
+  }
+
+  .frameBody > .frameContent {
+    clip-path: inherit;
+  }
+
+  /* A finding: brass for a warning, pewter for a note. */
+  .lozenge {
+    display: inline-block;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 4px 1px 1px;
+    transform: rotate(45deg);
+    background: var(--a4-deco-pewter);
+  }
+
+  .lozenge[data-level="warning"] {
+    background: var(--a4-deco-brass);
+  }
+
+  /* A direction: Go to row. */
+  .chevron {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 4px;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    transform: rotate(-45deg);
+  }
+
+  /* Engraved capitals: labels on desk objects, never running text. */
+  .engraved {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+}

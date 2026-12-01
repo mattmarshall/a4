@@ -17,5 +17,5 @@ export { ErrorCode, isModelError, NO_SANDBOX } from "./errors.ts";
 export type { ConsentToken } from "./consent.ts";
 export type { PluginRegistryApi } from "./registry-api.ts";
 export { pluginIdOf, type PluginId } from "./plugin-id.ts";
-export { SEMANTIC_REPETITION } from "./plugins/semantic/descriptor.ts";
+export { RESTATE_SIMILARITY, SEMANTIC_REPETITION } from "./plugins/semantic/descriptor.ts";
 export { ScoreSchedule } from "./score-schedule.ts";

@@ -4,14 +4,14 @@
  * (context, model, theme, frame); they paint in this order.
  */
 
-import { paintBands, paintPlane } from "./bands.ts";
+import { paintBands, paintHighlights, paintPlane } from "./bands.ts";
 import { paintFrame, type PaintSettings } from "./frame.ts";
 import { paintGlyphs } from "./glyphs.ts";
 import type { PageModel } from "./model.ts";
 import { paintOverflowLabel, paintOverflowZone } from "./overflow.ts";
 import type { PaintSurface } from "./paint2d.ts";
 import { paintPaper } from "./paper.ts";
-import { paintGrid, paintInkGauge, paintRulers } from "./rules.ts";
+import { paintGrid, paintMarks, paintRulers } from "./rules.ts";
 import { paintSegments } from "./segments.ts";
 import { paintCaret, paintSelection } from "./selection.ts";
 import { PAINT_THEME, type PaintTheme } from "./theme.ts";
@@ -22,12 +22,13 @@ const LAYERS = [
   paintGrid,
   paintBands,
   paintPlane,
+  paintHighlights,
   paintSelection,
   paintSegments,
   paintGlyphs,
   paintCaret,
   paintRulers,
-  paintInkGauge,
+  paintMarks,
   paintOverflowLabel,
 ] as const;
 

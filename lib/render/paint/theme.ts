@@ -24,6 +24,14 @@ export interface PaintTheme {
   readonly overflowWash: string;
   readonly overflowHatch: string;
   readonly gauge: { readonly over: string; readonly full: string; readonly normal: string };
+  /** The margin marks' desk style: muted marks, a warning's and a note's lozenge, a ring, and a highlight. */
+  readonly marks: {
+    readonly muted: string;
+    readonly warning: string;
+    readonly note: string;
+    readonly ring: string;
+    readonly highlight: string;
+  };
   /** Every segment style's paint. */
   readonly segments: Readonly<Record<SegmentStyle, CellStyle>>;
   /** The Structure lens's band behind each kind of line. */
@@ -44,6 +52,13 @@ export const PAINT_THEME: PaintTheme = {
   overflowWash: page.overflowWash,
   overflowHatch: page.overflowHatch,
   gauge: { over: page.gaugeOver, full: page.gaugeFull, normal: page.gauge },
+  marks: {
+    muted: PALETTE.deco.muted,
+    warning: PALETTE.deco.brass,
+    note: PALETTE.deco.pewter,
+    ring: PALETTE.deco.brass,
+    highlight: PALETTE.deco.highlight,
+  },
   segments: {
     dim: { color: lens.dim },
     syntax: { color: lens.syntax, background: lens.syntaxWash, weight: 600 },
