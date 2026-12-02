@@ -121,6 +121,11 @@ None.
 - `margin-marks`: a row's readout in the lens replaces its card, and the
   readout's actions replace the card's actions. The line previews its stack
   in the lens. Markers are reworded for the lens.
+- `letter-view`: Marks in the letter view offers the lens and its readouts,
+  where it offered row cards.
+- `desk-style`: Ornament is restated as Ornament on desk objects and cards,
+  with the page card as its scenario, since its old scenario opened a row
+  card.
 
 ## Impact
 
