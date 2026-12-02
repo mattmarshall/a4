@@ -36,3 +36,20 @@ test("the demo builds one workspace per page, starts over from the same visit, a
   assert.ok(published >= 3, "holders heard each change");
   stop();
 });
+
+test("the introduction, once seen, stays seen through Start over, and a fresh page starts unseen", async () => {
+  const demo = await import("./demo-workspace.ts");
+  demo.holdDemo();
+  await until(() => demo.currentDemo() !== null);
+  assert.equal(demo.introSeen(), false);
+  demo.markIntroSeen();
+  await demo.startOverDemo();
+  assert.equal(demo.introSeen(), true, "Start over keeps the flag");
+  demo.releaseDemo();
+  await until(() => demo.currentDemo() === null);
+
+  // A reload is a fresh module: a query makes Node load it again.
+  const fresh: string = "./demo-workspace.ts?reload";
+  const reloaded = (await import(fresh)) as typeof demo;
+  assert.equal(reloaded.introSeen(), false, "a reload shows the introduction again");
+});

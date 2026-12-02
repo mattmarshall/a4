@@ -5,7 +5,7 @@ import { paintFrame } from "../paint/frame.ts";
 import { pageModel } from "../paint/model.ts";
 import { markAt, markGeometry } from "../paint/rules.ts";
 import { FOLD_DURATION, FOLD_TIMELINE, foldPoseAt } from "./animation.ts";
-import { camera, projectToNdc, rayFromNdc } from "./camera.ts";
+import { camera, ndcBounds, projectToNdc, rayFromNdc } from "./camera.ts";
 import {
   A4,
   buildMesh,
@@ -427,4 +427,38 @@ test("the paint texture has its paper's shape", () => {
     assert.ok(Math.abs(frame.height / frame.width - spec.paperH / spec.paperW) < 0.01, spec.paper);
     assert.equal(frame.width, Math.round(spec.paperW * 6));
   }
+});
+
+test("a facing page's box on screen: centered, with the paper's proportions, and 210 mm times a fixed scale wide", async () => {
+  const { VERTEX_FLOATS } = await import("./deform.ts");
+  const shape = deformAttributes(buildMesh(), FLAT, A4);
+  const [width, height] = [1200, 800];
+  const px = (box: NonNullable<ReturnType<typeof ndcBounds>>) => ({
+    left: ((box.left + 1) / 2) * width,
+    right: ((box.right + 1) / 2) * width,
+    w: ((box.right - box.left) / 2) * width,
+    h: ((box.top - box.bottom) / 2) * height,
+  });
+
+  const fit = ndcBounds(camera({ paper: A4, tilt: 0, yaw: 0, aspect: width / height }), shape, VERTEX_FLOATS);
+  assert.ok(fit);
+  const fitted = px(fit);
+  assert.ok(Math.abs(fitted.left + fitted.right - width) < 0.5, "centered across the canvas");
+  assert.ok(Math.abs(fit.top + fit.bottom) < 1e-4, "centered down it");
+  assert.ok(fitted.w < width, "narrower than the canvas");
+  assert.ok(Math.abs(fitted.h / fitted.w - A4.h / A4.w) < 0.01, `${fitted.h / fitted.w}`);
+
+  const zoomed = ndcBounds(
+    camera({ paper: A4, tilt: 0, yaw: 0, aspect: width / height, pxPerMm: 2, cssHeight: height }),
+    shape,
+    VERTEX_FLOATS,
+  );
+  assert.ok(zoomed);
+  assert.ok(Math.abs(px(zoomed).w - 420) < 0.5, `${px(zoomed).w}`);
+});
+
+test("a page behind the camera has no box", () => {
+  const cam = camera({ paper: A4, tilt: 0, yaw: 0, aspect: 1 });
+  assert.equal(ndcBounds(cam, new Float32Array([0, 1e6, 0])), null);
+  assert.equal(ndcBounds(cam, new Float32Array([])), null);
 });

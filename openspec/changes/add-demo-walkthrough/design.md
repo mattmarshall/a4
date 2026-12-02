@@ -101,10 +101,15 @@ text.
 
 - **The card:** an A8 at 2.4 px/mm, 125 × 178 CSS px.
 - **Placement:** its box is placed 16 px from the frame's bottom-left, then
-  tested against every `.sheet-col` sheet's client rect. If it overlaps one,
-  the guide shows as its tab: one line, 28 px tall, reading
-  "Guide · 2 of 5". The test reruns on a `ResizeObserver` and on window
-  resize.
+  tested against each sheet's page, from `pageBounds()` (decision 9). The
+  test is across the desk's whole height, since the pages scroll past the
+  corner. If the card would reach across a page, the guide shows as its tab:
+  one line, 28 px tall, naming the step ("Guide · 2 of 5 · See what
+  changed"), with I've read it or Replay intro beside it when the step has
+  one. The test reruns on a `ResizeObserver` and on window resize.
+- **Rejected:** testing against each `.sheet-col`. In 3D, the sheet element
+  fills its column and draws the paper smaller inside it, so the columns
+  cover the desk and the card would never fit.
 - **Hide:** folds the card into the tab, and the tab opens it again.
 - **Visibility:** it renders only while the letter view is showing, and its
   step lives in the Workbench, so going to the workbench and back keeps it.
@@ -140,7 +145,7 @@ proposed is:
 | 1 | A4 | One page of context | A4 is the page an agent works from: 80 columns by 60 rows, about a thousand tokens. A person can read it in two minutes. |
 | 2 | Letters | Every session ends with a letter | At the end of a session, the agent writes one page: where things stand, what changed, and what's next. |
 | 3 | The seal | A person reads, then seals | You accept the letter, or return it with a reason. A seal records that someone read it and decided, nothing more. |
-| 4 | Delivery | The next session starts here | Only sealed letters are delivered. The next session begins from the newest accepted letter. |
+| 4 | Delivery | The next session starts here | Only accepted letters are delivered. The next session begins from the newest one. |
 | 5 | This demo | sample-service | Four letters on one task: returned, a broken seal, accepted, and today's draft. Nothing here is saved or sent. |
 | 6 | Your turn | Review today's draft | It's open beside the letter accepted the day before. A guide card will light each step as you go. |
 
@@ -161,6 +166,17 @@ The guide's steps are these:
 The copy's tests check that each body is at most 30 words, that every string
 is in sentence case, and that none of the demo's banned words appear (truth,
 trust, score, verified).
+
+### 9. The element reports its page's box
+
+`<a4-sheet>` gains `pageBounds()`, the page's box in client coordinates:
+- **Flat:** the painted page's box, from the flat view's scale.
+- **3D:** a pure `ndcBounds(camera, positions)` in `camera.ts` projects the
+  posed paper's vertices; the renderer builds the camera from the canvas's
+  current size, so the box is right even before the next frame, and maps the
+  result to client coordinates. Null before the renderer has drawn.
+- **Rejected:** the guide repeating the camera's framing math. It would
+  break silently whenever the camera's fit changes.
 
 ## Risks / Trade-offs
 

@@ -77,8 +77,9 @@ with **I've read it**.
 
 ### Requirement: Where the guide sits
 The guide card SHALL sit at the bottom-left of the desk, 16 px from its
-edges, and SHALL NOT cover any sheet. Where that corner lacks room for the
-card, it SHALL show as a tab naming its step, such as "Guide · 2 of 5".
+edges, and SHALL NOT cover any sheet's page. Where that corner lacks room
+for the card, it SHALL show as a tab naming its step, such as
+"Guide · 2 of 5".
 **Hide** SHALL fold the card into the tab, and the tab SHALL open it again.
 The guide SHALL show only in the letter view, and SHALL keep its step while
 the visitor is in the workbench.
@@ -86,10 +87,10 @@ the visitor is in the workbench.
 #### Scenario: A wide desk
 - **GIVEN** the letter view at 1920 by 1080 CSS px, with the accepted letter beside the draft
 - **WHEN** the deck closes
-- **THEN** the guide card shows at the bottom-left, and its box overlaps neither sheet's box
+- **THEN** the guide card shows at the bottom-left, and its box overlaps neither page's box
 
 #### Scenario: A narrow desk
-- **GIVEN** a desk whose left margin beside the sheets is narrower than the guide card plus 32 px
+- **GIVEN** a desk whose left margin beside the pages is narrower than the guide card plus 32 px
 - **WHEN** the deck closes
 - **THEN** the guide shows as its tab, at most 32 CSS px tall, in the desk's bottom-left corner
 

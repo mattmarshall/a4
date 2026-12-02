@@ -10,7 +10,7 @@
  */
 
 import { pixelRatio, PIXEL_RATIO_CAP } from "../../page/index.ts";
-import { camera, rayFromNdc, type Camera } from "./camera.ts";
+import { camera, ndcBounds, rayFromNdc, type Camera } from "./camera.ts";
 import {
   A4,
   buildMesh,
@@ -307,18 +307,22 @@ export class PaperRenderer {
     return true;
   }
 
-  render(): void {
-    if (!this.#bindGroup || !this.#msaa || !this.#depth) return;
-    const aspect = this.canvas.width / Math.max(1, this.canvas.height);
-    this.#camera = camera({
+  /** The camera for the view, zoom, and a canvas of `aspect` and `cssHeight`. */
+  #cameraFor(aspect: number, cssHeight: number): Camera {
+    return camera({
       tilt: this.#view.tilt,
       yaw: this.#view.yaw,
       aspect,
       pxPerMm: this.#zoom,
-      cssHeight: this.canvas.clientHeight,
+      cssHeight,
       // Frame every sheet as an A4 sheet is framed, so a card looks like a card beside a page.
       paper: A4,
     });
+  }
+
+  render(): void {
+    if (!this.#bindGroup || !this.#msaa || !this.#depth) return;
+    this.#camera = this.#cameraFor(this.canvas.width / Math.max(1, this.canvas.height), this.canvas.clientHeight);
     const data = packUniforms({
       viewProj: this.#camera.viewProj,
       eye: this.#camera.eye,
@@ -367,6 +371,31 @@ export class PaperRenderer {
     pass.drawIndexed(this.#mesh.indices.length);
     pass.end();
     this.#device.queue.submit([encoder.finish()]);
+  }
+
+  /**
+   * The posed paper's box in client coordinates, or null before the first
+   * frame. The camera is built for the canvas's size now, so the box is right
+   * even before the next frame after a resize.
+   */
+  clientBox(): { left: number; top: number; width: number; height: number } | null {
+    if (!this.#camera) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const box = ndcBounds(
+      this.#cameraFor(rect.width / rect.height, this.canvas.clientHeight),
+      this.#shape,
+      VERTEX_FLOATS,
+    );
+    if (!box) return null;
+    const left = rect.left + ((box.left + 1) / 2) * rect.width;
+    const top = rect.top + ((1 - box.top) / 2) * rect.height;
+    return {
+      left,
+      top,
+      width: ((box.right - box.left) / 2) * rect.width,
+      height: ((box.top - box.bottom) / 2) * rect.height,
+    };
   }
 
   /** Paper point (mm) under a client-space pointer, or null (desk, back side). */

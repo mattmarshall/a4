@@ -12,8 +12,8 @@
  * Properties/methods: value, selectionStart, selectionEnd, view, pose,
  *   render (active rendering), setSelectionRange(), focus(), fold(),
  *   setPlane(), removePlane(), planeNames, setMarks(), clearMarks(),
- *   setHighlights(), clearHighlights(), markBounds(), setSpotlight(),
- *   clearSpotlight(), paintRows().
+ *   setHighlights(), clearHighlights(), markBounds(), pageBounds(),
+ *   setSpotlight(), clearSpotlight(), paintRows().
  * Events: input (composed, from the inner textarea), plus the contract's
  *   a4-focus, a4-render, a4-viewchange, a4-posechange, a4-mark, and a4-paint.
  *
@@ -408,6 +408,18 @@ export class A4SheetElement extends HTMLElement {
     const rect = this.getBoundingClientRect();
     const top = rect.top + (y / spec.paperH) * rect.height;
     return { left: rect.right - 48, top, width: 40, height: Math.max(12, (spec.cellH / spec.paperH) * rect.height) };
+  }
+
+  /**
+   * The page's box in client coordinates, or null before it's drawn: the
+   * painted page in flat rendering, or the box around the posed paper as the
+   * camera sees it in 3D, where the element is larger than the paper. Draws
+   * and dispatches nothing.
+   */
+  pageBounds(): A4Bounds | null {
+    const { spec } = this.#state;
+    if (this.#effectiveRender() === "flat") return this.#flat.clientBox(0, 0, spec.paperW, spec.paperH);
+    return this.#paper.pageBox();
   }
 
   /**

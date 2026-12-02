@@ -365,6 +365,9 @@ the sheet under another tag too; each extra name gets its own subclass.
   gray gauge otherwise. The wrong number of rows throws a `RangeError`, and
   `clearMarks()` goes back to the gauge. `markBounds(row)` (or `"page"`)
   gives a mark's box in client coordinates.
+- **Page bounds**: `pageBounds()` gives the page's box in client coordinates,
+  or null before it's drawn. In 3D, the element is larger than the paper, so
+  it's the box around the paper as posed and as the camera sees it.
 - **Spotlight**: `setSpotlight(text, { row, amount })` shades the page at
   `amount` (0 to 1) of the full shade, leaving row `row` unshaded, while the
   sheet holds `text`. A fractional row places the band between rows, and a
@@ -933,16 +936,33 @@ accepted letter.
     letters on one task: one returned with a reason, one whose seal broke
     when it was edited after it was accepted, one accepted, and a draft
     waiting for review. Its letters are dated from your visit.
+  - It opens with an introduction: six A8 cards on the dimmed desk explain
+    one page of context, letters, the seal, delivery, the sample, and your
+    turn. **Next**, Enter, or the right arrow deals the next card; **Back**
+    or the left arrow takes one back; **Skip the introduction**, Esc, or
+    **Start** on the last card closes it. Nothing behind the cards responds
+    while they're open.
   - The draft opens in the letter view, beside the accepted letter (see "In
-    the app"). Seal it, then open **Postmark…** and **Next session…**. One
-    line above the letters says it's the demo and nothing is saved, with
-    **Start over** and **Leave the demo**.
+    the app"). A guide card at the desk's bottom-left names the next step
+    and lights the button that does it: read the draft (**I've read it**),
+    **Show changes**, **Seal…**, **Postmark…**, and **Next session…**, then
+    "That's the loop", with **Replay intro**. Doing a later step moves the
+    guide past the earlier ones. Where the card would cover a sheet, or after
+    **Hide**, it folds into a one-line tab that still names the step. It
+    shows only in the letter view, and keeps its step while you're in the
+    workbench.
+  - One line above the letters says it's the demo and nothing is saved, with
+    **Start over** and **Leave the demo**. The guide, not that line, lists
+    the steps.
   - Every link out of the demo, including the A4 mark and Help's links in
     the workbench, loads the page in full and is never prefetched.
   - It runs in memory. It reads and writes no folder on your device, stores
     nothing in the browser, makes no network request of its own, and leaves
     your own pages, folder, and settings as they were. Reload, or **Start
     over**, to begin again; **Leave the demo** returns to your own pages.
+    The introduction shows again on a reload, since nothing records that you
+    saw it, but not on **Start over**, which puts the guide back on its first
+    step.
   - On a4.marsh.build, Cloudflare's Web Analytics adds one beacon after the
     page loads (`/cdn-cgi/rum`). It reports load timings, not your letters or
     the name you seal under.

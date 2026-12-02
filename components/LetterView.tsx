@@ -15,10 +15,12 @@ import {
   letterCaption,
   letterFit,
   letterListDate,
+  type LetterViewControl,
   letterViewControls,
   sealedLine,
 } from "./desk-copy";
 import { Menu, MenuItem } from "./Menu";
+import { GUIDE_STEP_ID } from "./workbench/demo-guide";
 
 /** A letter's topic, from its name: "2026-11-29-1747-rate-limits.md" is "rate-limits". */
 function topicOf(path: string): string {
@@ -90,7 +92,9 @@ export function LetterCaption({ letter, withTime }: { letter: Letter; withTime: 
 /**
  * Under the opened letter: a draft's fit, Show changes, and Seal…; or a
  * sealed letter's state and signer, Show changes, Postmark…, and Next
- * session…. Show changes is offered only when a letter is before it.
+ * session…. Show changes is offered only when a letter is before it. In the
+ * Letters demo, the guide's step lights one of them (`lit`), which names the
+ * guide's words as its description.
  */
 export function LetterLine({
   letter,
@@ -102,6 +106,7 @@ export function LetterLine({
   onSeal,
   onPostmark,
   onNextSession,
+  lit = null,
 }: {
   letter: Letter;
   /** The opened letter's rows used, as it is now (a draft follows edits). */
@@ -114,8 +119,12 @@ export function LetterLine({
   onSeal: () => void;
   onPostmark: () => void;
   onNextSession: () => void;
+  /** The button the demo's guide lights, if any. */
+  lit?: LetterViewControl | null;
 }) {
   const controls = letterViewControls(letter.state, hasBefore);
+  const guide = (control: LetterViewControl) =>
+    lit === control ? { "data-guide-lit": "", "aria-describedby": GUIDE_STEP_ID } : {};
   const draft = letter.state === LetterState.DRAFT;
   return (
     <div className="letter-line" data-print="hide">
@@ -130,22 +139,29 @@ export function LetterLine({
             aria-pressed={showChanges}
             onClick={onToggleChanges}
             title={W.showChangesHint}
+            {...guide("showChanges")}
           >
             {showChanges ? W.hideChanges : W.showChanges}
           </button>
         ) : null}
         {controls.includes("seal") ? (
-          <button type="button" className="btn btn-outline" onClick={onSeal} title={W.sealHint}>
+          <button type="button" className="btn btn-outline" onClick={onSeal} title={W.sealHint} {...guide("seal")}>
             {W.seal}
           </button>
         ) : null}
         {controls.includes("postmark") ? (
-          <button type="button" className="btn" onClick={onPostmark} title={W.postmarkHint}>
+          <button type="button" className="btn" onClick={onPostmark} title={W.postmarkHint} {...guide("postmark")}>
             {W.postmark}
           </button>
         ) : null}
         {controls.includes("nextSession") ? (
-          <button type="button" className="btn" onClick={onNextSession} title={W.nextSessionHint}>
+          <button
+            type="button"
+            className="btn"
+            onClick={onNextSession}
+            title={W.nextSessionHint}
+            {...guide("nextSession")}
+          >
             {W.nextSession}
           </button>
         ) : null}

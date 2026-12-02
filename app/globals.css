@@ -591,6 +591,28 @@
     color: var(--warn);
   }
 
+  /* The Letters demo's guide lights the button for the visitor's next step:
+     a brass ring with a glow that pulses every 1.6 s, still under reduced
+     motion. */
+  .letter-line .btn[data-guide-lit] {
+    border-color: var(--a4-deco-brass);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--a4-deco-brass), 0 0 10px 1px color-mix(in srgb, var(--a4-deco-brass) 45%, transparent);
+    animation: guide-glow 1.6s ease-in-out infinite;
+  }
+
+  @keyframes guide-glow {
+    50% {
+      box-shadow: 0 0 0 1px var(--a4-deco-brass), 0 0 2px 0 color-mix(in srgb, var(--a4-deco-brass) 20%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter-line .btn[data-guide-lit] {
+      animation: none;
+    }
+  }
+
   /* The Letters demo's page while its workspace opens. */
   .demo-opening {
     display: grid;

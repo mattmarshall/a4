@@ -8,7 +8,8 @@
  *
  * The visit's time is taken once per page load: the sample is dated from it,
  * and Start over seeds the same sample again. Start over keeps only the
- * signer's name, which the visit remembers until a reload or leaving.
+ * signer's name, which the visit remembers until a reload or leaving, and
+ * whether the introduction was seen, so Start over doesn't show it again.
  */
 
 // Relative imports, so Node's test runner can load this module (demo-workspace.test.ts).
@@ -32,6 +33,8 @@ let building: Promise<void> | null = null;
 let holders = 0;
 let visit: number | null = null;
 let sessions = 0;
+/** The walkthrough's introduction closed in this page load (letters-demo spec, "Start over"). */
+let introWasSeen = false;
 const listeners = new Set<() => void>();
 
 function publish(): void {
@@ -103,6 +106,14 @@ export function releaseDemo(): void {
     resetSettingsStorage();
     void closing?.workspace.dispose();
   }, 0);
+}
+
+/** True once the introduction has closed in this page load; a reload shows it again. */
+export const introSeen = (): boolean => introWasSeen;
+
+/** The introduction closed: Start over won't show it again. */
+export function markIntroSeen(): void {
+  introWasSeen = true;
 }
 
 /** A fresh demo from the same visit time: seals, edits, new files, pages, and settings are discarded, but not the signer. */

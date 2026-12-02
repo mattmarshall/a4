@@ -44,6 +44,8 @@ export interface A4SheetHandle {
   caretOffset(): number | null;
   /** A row's mark, or the page mark, in client coordinates; null before the element is ready. */
   markBounds(row: number | "page"): A4Bounds | null;
+  /** The page's box in client coordinates (the paper itself in 3D); null before it's drawn. */
+  pageBounds(): A4Bounds | null;
   /**
    * Shade the page around a row of `text` (line-focus spec), drawn at once;
    * null clears the shade. A spotlight for another grid clears it too.
@@ -145,6 +147,10 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
       markBounds: (row) => {
         const el = host.current;
         return el && typeof el.markBounds === "function" ? el.markBounds(row) : null;
+      },
+      pageBounds: () => {
+        const el = host.current;
+        return el && typeof el.pageBounds === "function" ? el.pageBounds() : null;
       },
       spotlight: (text, spot) => {
         const el = host.current;

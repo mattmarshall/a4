@@ -71,12 +71,15 @@ import { useMarginMarks } from "./workbench/useMarginMarks";
 import { useModelLens } from "./workbench/useModelLens";
 import { usePendingConsent } from "./workbench/usePendingConsent";
 import { usePens } from "./workbench/usePens";
+import { DemoGuide } from "./workbench/DemoGuide";
+import { type GuideSignal, guideStep, guideTarget, NO_SIGNALS, withSignal } from "./workbench/demo-guide";
 import { DemoNote } from "./workbench/DemoNote";
+import { IntroDeck } from "./workbench/IntroDeck";
 import { SharedBanner } from "./workbench/SharedBanner";
 import { useServeLink } from "./workbench/useServeLink";
 import { useSharedView } from "./workbench/useSharedView";
 import { useShortcuts } from "./workbench/useShortcuts";
-import { type DemoSession, startOverDemo } from "./workspace/demo-workspace";
+import { type DemoSession, introSeen, markIntroSeen, startOverDemo } from "./workspace/demo-workspace";
 import { useWorkspaceApi } from "./workspace/useWorkspace";
 
 type Toast = { message: string; tone: "info" | "warn" };
@@ -123,6 +126,26 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   /** The letter Postmark… shows, or null when it's closed. */
   const [postmarkPath, setPostmarkPath] = useState<FilePath | null>(null);
   const [showNextSession, setShowNextSession] = useState(false);
+  // The demo's walkthrough (letters-demo spec): the introduction, open on arrival
+  // until it's been seen in this page load, and the guide's progress, which
+  // starts over with the Workbench on Start over.
+  const [introOpen, setIntroOpen] = useState(() => demo !== null && !introSeen());
+  const [guideSignals, setGuideSignals] = useState(NO_SIGNALS);
+  const [guideFolded, setGuideFolded] = useState(false);
+  const [guideFocus, setGuideFocus] = useState(0);
+  const demoOn = demo !== null;
+  const guideDid = useCallback(
+    (signal: GuideSignal) => {
+      if (demoOn) setGuideSignals((s) => withSignal(s, signal));
+    },
+    [demoOn],
+  );
+  const guide = guideStep(guideSignals);
+  const closeIntro = () => {
+    setIntroOpen(false);
+    markIntroSeen();
+    setGuideFocus((n) => n + 1);
+  };
   /** "Save to folder…" was chosen: the Pages panel asks for a path. */
   const [saveRequest, setSaveRequest] = useState<{ name: PageName; slot: Slot } | null>(null);
   const sheetA = useRef<A4SheetHandle>(null);
@@ -387,9 +410,11 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   );
   function openPostmark(path: FilePath) {
     setPostmarkPath(path);
+    guideDid("postmark");
   }
   function openNextSession() {
     setShowNextSession(true);
+    guideDid("nextSession");
   }
   /** Open a listed letter by its path (the letter view's Letters list). */
   function openLetterAt(path: string) {
@@ -410,6 +435,11 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     arrived.current = true;
     arrive.current();
   }, [lib.ready, draftFile]);
+  // The guide moves past sealing once the demo's draft has a postmark, accepted or returned.
+  const draftState = draftPath ? lib.folder.letters.find((l) => l.path === draftPath)?.state : undefined;
+  useEffect(() => {
+    if (draftState !== undefined && draftState !== LetterState.DRAFT) guideDid("sealed");
+  }, [draftState, guideDid]);
 
   // The letter view: the opened letter is B in Compare (A is the letter before it), or A on its own.
   const viewSlot: Slot = compare ? "b" : "a";
@@ -431,6 +461,10 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   }, [letterView, target, viewSlot, setActive]);
   const { setLetterChrome } = layout;
   useEffect(() => setLetterChrome(letterView), [letterView, setLetterChrome]);
+  // Show changes turned on in the letter view moves the guide past "See what changed".
+  useEffect(() => {
+    if (letterView && showChanges) guideDid("changes");
+  }, [letterView, showChanges, guideDid]);
 
   // The margin marks: each sheet's readout, marks, lens, and the page card (margin-marks spec).
   const [focusedRow, setFocusedRow] = useState<{ slot: Slot; row: number } | null>(null);
@@ -772,6 +806,7 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
                       onSeal={() => setSealing(true)}
                       onPostmark={() => activePath && openPostmark(activePath)}
                       onNextSession={openNextSession}
+                      lit={demo && !introOpen ? guideTarget(guide) : null}
                     />
                   ),
                 }
@@ -802,6 +837,21 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
             onEnter={lineFocus.lensEnter}
             onLeave={lineFocus.lensLeave}
           />
+          {demo && letterView && viewLetter ? (
+            <DemoGuide
+              step={guide}
+              pages={() =>
+                (compare ? (["a", "b"] as const) : (["a"] as const)).map(
+                  (s) => handles[s].current?.pageBounds() ?? null,
+                )
+              }
+              folded={guideFolded}
+              onFold={setGuideFolded}
+              onRead={() => guideDid("read")}
+              onReplay={() => setIntroOpen(true)}
+              focusKey={guideFocus}
+            />
+          ) : null}
           {focus && !letterView ? (
             <div className="focus-bar" data-print="hide">
               {pens.map((pen) => (
@@ -907,6 +957,8 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
         read={readPostmark}
         onClose={() => setPostmarkPath(null)}
       />
+
+      {demo ? <IntroDeck open={introOpen} onClose={closeIntro} /> : null}
 
       <NextSessionDialog
         open={showNextSession}

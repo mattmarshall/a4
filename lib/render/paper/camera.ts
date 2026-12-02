@@ -164,3 +164,34 @@ export function projectToNdc(cam: Camera, p: Vec3): [number, number] {
   const c = transformPoint(cam.viewProj, p);
   return [c[0] / c[3], c[1] / c[3]];
 }
+
+/** A box in NDC: x and y in [−1, 1], +y up. */
+export interface NdcBox {
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+/**
+ * The smallest NDC box around `positions` (x, y, z at the start of every
+ * `stride` floats) as `cam` sees them, or null when none is in front of it:
+ * the posed paper's outline on screen.
+ */
+export function ndcBounds(cam: Camera, positions: Float32Array, stride = 3): NdcBox | null {
+  let left = Infinity;
+  let right = -Infinity;
+  let bottom = Infinity;
+  let top = -Infinity;
+  for (let i = 0; i + 2 < positions.length; i += stride) {
+    const c = transformPoint(cam.viewProj, [positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0]);
+    if (c[3] <= 0) continue;
+    const x = c[0] / c[3];
+    const y = c[1] / c[3];
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    bottom = Math.min(bottom, y);
+    top = Math.max(top, y);
+  }
+  return left <= right ? { left, right, bottom, top } : null;
+}

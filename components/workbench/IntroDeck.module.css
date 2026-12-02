@@ -1,0 +1,181 @@
+/* The Letters demo's introduction (IntroDeck.tsx): six A8 cards, 52 by 74,
+   on the dimmed desk. Ivory and brass, as objects on the desk, the same in
+   both themes. A card is dealt aside within 250 ms with one overshoot, like
+   the desk's other mechanical motion, and changes in place under reduced
+   motion. */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  .deck {
+    /* CSS px per mm, fitted to the window's height: 3 at least, 4.2 at most. */
+    --k: clamp(3px, calc((100dvh - 160px) / 74), 4.2px);
+    --w: calc(52 * var(--k));
+    --h: calc(74 * var(--k));
+
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  .deck[open] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .deck::backdrop {
+    background: rgb(0 0 0 / 55%);
+  }
+
+  /* The pile: the card on top is centered, nudged right so the dealt cards fan out to its left. */
+  .pile {
+    position: relative;
+    flex: none;
+    width: var(--w);
+    height: var(--h);
+    translate: min(calc(var(--w) * 0.25), max(0px, calc((100vw - var(--w)) / 2 - 16px))) 0;
+  }
+
+  .card {
+    --depth: 0;
+    --ease: cubic-bezier(0.2, 1.15, 0.3, 1);
+
+    position: absolute;
+    inset: 0;
+    filter: drop-shadow(0 6px 14px rgb(0 0 0 / 35%));
+    transition:
+      transform 240ms var(--ease),
+      z-index 0s linear 0s;
+  }
+
+  .card[data-place="current"] {
+    z-index: 20;
+    transform: none;
+  }
+
+  /* Behind the top card, each 3 px further down and to the right. */
+  .card[data-place="stacked"] {
+    z-index: calc(20 - var(--depth));
+    transform: translate(calc(var(--depth) * 3px), calc(var(--depth) * 3px));
+  }
+
+  /* Dealt aside: fanned to the left, each older card a little further. It
+     stays above the next card until it has slid clear. */
+  .card[data-place="dealt"] {
+    z-index: calc(10 - var(--depth));
+    transform: translate(calc(-58% - var(--depth) * 8px), calc(var(--depth) * -2px))
+      rotate(calc(-5deg - var(--depth) * 2deg));
+    transition:
+      transform 240ms var(--ease),
+      z-index 0s linear 240ms;
+  }
+
+  .frame {
+    --step: calc(var(--k) * 2.4);
+
+    height: 100%;
+  }
+
+  .frame > div,
+  .frame > div > div,
+  .frame > div > div > div {
+    height: 100%;
+  }
+
+  .card .ivory {
+    background: var(--a4-deco-ivory);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--k) * 3.6) calc(var(--k) * 3.4);
+    color: var(--a4-deco-lacquer);
+  }
+
+  .label {
+    margin: 0;
+    font-size: max(10px, calc(var(--k) * 2.6));
+    letter-spacing: 0.12em;
+    color: var(--a4-deco-brass-dark);
+  }
+
+  /* A double brass rule under the label. */
+  .rule {
+    flex: none;
+    height: 3px;
+    margin: calc(var(--k) * 1.6) 0 calc(var(--k) * 2.6);
+    border-top: 1px solid var(--a4-deco-brass);
+    border-bottom: 1px solid var(--a4-deco-brass);
+  }
+
+  .title {
+    margin: 0 0 calc(var(--k) * 2);
+    font-size: max(13px, calc(var(--k) * 4.1));
+    font-weight: 600;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  .text {
+    margin: 0;
+    font-size: max(11px, calc(var(--k) * 3.1));
+    line-height: 1.45;
+  }
+
+  /* Under the pile, on the theme's surface so it reads over the dimmed desk. */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    width: min(calc(var(--w) + 220px), calc(100vw - 32px));
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-12);
+    background: var(--panel);
+  }
+
+  .skip {
+    color: var(--muted);
+  }
+
+  .steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .steps [data-hidden] {
+    visibility: hidden;
+  }
+
+  .position {
+    min-width: 3.5em;
+    font-size: var(--text-12-5);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card,
+    .card[data-place="dealt"] {
+      transition: none;
+    }
+  }
+}

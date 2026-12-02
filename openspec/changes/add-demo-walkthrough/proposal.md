@@ -70,6 +70,10 @@ None.
   - the demo's note is reworded to say the guide, not the note, lists the
     steps.
 - `letter-view`: the control budget leaves out the demo's walkthrough cards.
+- `a4-sheet-element`: adds Page bounds, `pageBounds()`, the page's box on
+  screen. In 3D, a sheet's element fills its column while the paper is drawn
+  smaller inside it, so the guide needs the paper's own box to find room
+  beside it.
 
 ## Impact
 
@@ -80,6 +84,9 @@ None.
   - the draft sealed;
   - Postmark… opened;
   - Next session… opened.
+- **Element:** `<a4-sheet>` gains `pageBounds()`, with a pure projection
+  helper in the camera module and tests. Its contract, the `A4Sheet`
+  handle, and the README's element docs list it.
 - **Demo workspace:** an in-memory flag for "the introduction was seen", kept
   across Start over and lost on reload.
 - **Copy:** a new `walkthrough-copy.ts` with tests, held to the same rule as

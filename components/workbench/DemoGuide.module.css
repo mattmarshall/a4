@@ -1,0 +1,152 @@
+/* The Letters demo's guide (DemoGuide.tsx): an A8 card, 125 by 178 CSS px
+   (2.4 px per mm), at the desk's bottom-left, or its tab where the card
+   doesn't fit or was hidden. Ivory and brass, like the introduction's cards. */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  .guide {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: var(--z-desk-tools);
+    width: 125px;
+    height: 178px;
+    filter: drop-shadow(0 4px 10px rgb(0 0 0 / 28%));
+  }
+
+  .frame {
+    --step: 6px;
+
+    height: 100%;
+  }
+
+  .frame > div,
+  .frame > div > div,
+  .frame > div > div > div {
+    height: 100%;
+  }
+
+  .guide .ivory {
+    background: var(--a4-deco-ivory);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 9px 9px;
+    color: var(--a4-deco-lacquer);
+  }
+
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .label {
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    color: var(--a4-deco-brass-dark);
+  }
+
+  .hide {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--text-11);
+    color: var(--a4-deco-brass-dark);
+    cursor: pointer;
+  }
+
+  .hide:hover {
+    text-decoration: underline;
+  }
+
+  /* A double brass rule under the label. */
+  .rule {
+    flex: none;
+    height: 3px;
+    margin: 4px 0 6px;
+    border-top: 1px solid var(--a4-deco-brass);
+    border-bottom: 1px solid var(--a4-deco-brass);
+  }
+
+  .title {
+    margin: 0 0 4px;
+    font-size: var(--text-12-5);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .text {
+    margin: 0 0 2px;
+    font-size: var(--text-11);
+    line-height: 1.4;
+  }
+
+  .action {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 3px 8px;
+    border: 1px solid var(--a4-deco-brass);
+    border-radius: var(--radius-6);
+    background: transparent;
+    font-size: var(--text-11);
+    color: var(--a4-deco-lacquer);
+    cursor: pointer;
+  }
+
+  .action:hover {
+    background: color-mix(in srgb, var(--a4-deco-brass) 18%, transparent);
+  }
+
+  .hide:focus-visible,
+  .action:focus-visible {
+    outline: 2px solid var(--a4-deco-brass);
+    outline-offset: 1px;
+  }
+
+  /* Folded, or where the card would cover a sheet: one line, 28 px tall. */
+  .tab {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: var(--z-desk-tools);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 32px);
+    height: 28px;
+    padding: 0 2px 0 0;
+    border: 1px solid var(--a4-deco-brass);
+    border-radius: var(--radius-6);
+    background: var(--panel);
+    font-size: var(--text-12);
+  }
+
+  .guide:focus-visible,
+  .tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .tabAction {
+    height: 22px;
+  }
+
+  .tabLabel {
+    overflow: hidden;
+    padding: 0 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+
+  button.tabLabel {
+    height: 26px;
+    font-size: var(--text-12);
+  }
+}

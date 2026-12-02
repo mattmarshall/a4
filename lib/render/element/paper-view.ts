@@ -206,6 +206,11 @@ export class PaperView {
     if (dirty) renderer.render();
   }
 
+  /** The posed paper's box in client coordinates, or null before the renderer has drawn. */
+  pageBox(): { left: number; top: number; width: number; height: number } | null {
+    return this.#life.renderer?.clientBox() ?? null;
+  }
+
   /** The paper point (mm) under a client-space point, or null off the paper. */
   pageAt(clientX: number, clientY: number): { readonly x: number; readonly y: number } | null {
     const hit = this.#life.renderer?.pick(clientX, clientY);
