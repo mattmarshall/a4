@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ATTRIBUTES, checkFoci, modelLens, OBSERVED_ATTRIBUTES, parseLensAttr, toAttributes } from "./contract.ts";
+import {
+  A4_EVENTS,
+  ATTRIBUTES,
+  checkPaintRows,
+  checkSpotlight,
+  modelLens,
+  OBSERVED_ATTRIBUTES,
+  parseLensAttr,
+  toAttributes,
+} from "./contract.ts";
 
 test("the element observes every attribute in the table, once", () => {
   assert.deepEqual(OBSERVED_ATTRIBUTES, [
@@ -86,19 +95,25 @@ test("the wrapper's attributes come from the table", () => {
   assert.equal(ATTRIBUTES.grid.parse(attrs.get("grid") ?? null), false);
 });
 
-test("foci are checked against the text's grid", () => {
-  const line = (first: number, last = first, emphasis: "primary" | "related" = "primary") => ({
-    rows: [first, last] as const,
-    emphasis,
-  });
-  assert.doesNotThrow(() => checkFoci([line(0), line(4, 6, "related")], 10));
-  assert.throws(() => checkFoci([line(10)], 10), RangeError, "a row past the grid");
-  assert.throws(() => checkFoci([line(-1)], 10), RangeError, "a negative row");
-  assert.throws(() => checkFoci([line(5, 4)], 10), RangeError, "rows out of order");
-  assert.throws(() => checkFoci([line(1), line(2)], 10), RangeError, "two primaries");
-  assert.throws(
-    () => checkFoci([line(1), line(2, 2, "related"), line(3, 3, "related"), line(4, 4, "related")], 10),
-    RangeError,
-    "more than 3",
-  );
+test("a spotlight's amount is from 0 to 1, and its row is in the grid or null", () => {
+  assert.doesNotThrow(() => checkSpotlight({ row: 4, amount: 1 }, 60));
+  assert.doesNotThrow(() => checkSpotlight({ row: 4.5, amount: 0 }, 60), "between rows");
+  assert.doesNotThrow(() => checkSpotlight({ row: null, amount: 0.5 }, 60), "the whole page");
+  assert.throws(() => checkSpotlight({ row: 4, amount: 1.5 }, 60), RangeError);
+  assert.throws(() => checkSpotlight({ row: 4, amount: -0.1 }, 60), RangeError);
+  assert.throws(() => checkSpotlight({ row: 60, amount: 1 }, 60), RangeError, "past the grid");
+  assert.throws(() => checkSpotlight({ row: -1, amount: 1 }, 60), RangeError);
+});
+
+test("rows to paint are a run inside the grid, at a cell height above 0", () => {
+  assert.doesNotThrow(() => checkPaintRows(4, 4, 24, 60));
+  assert.throws(() => checkPaintRows(4, 60, 24, 60), RangeError, "past the grid");
+  assert.throws(() => checkPaintRows(5, 4, 24, 60), RangeError, "backward");
+  assert.throws(() => checkPaintRows(1.5, 2, 24, 60), RangeError, "whole rows");
+  assert.throws(() => checkPaintRows(4, 4, 0, 60), RangeError);
+});
+
+test("the events include a4-paint, and no strip event", () => {
+  assert.equal(A4_EVENTS.paint, "a4-paint");
+  assert.ok(!Object.values(A4_EVENTS).includes("a4-strip" as never));
 });

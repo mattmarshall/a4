@@ -1093,18 +1093,29 @@
     grid-template-columns: 264px minmax(0, 1fr) 340px;
   }
 
-  /* The desk frame holds the scrolling desk and the tools floating over it. */
+  /*
+   * The desk frame holds the scrolling desk and the tools floating over it.
+   * Its top background layer is the line focus's shade over the desk, at the
+   * lens's amount (FocusLens sets --a4-focus-amount), under the sheets.
+   */
   .desk-frame {
+    --a4-focus-amount: 0;
+
     position: relative;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
     background-color: var(--desk);
     background-image:
+      linear-gradient(
+        color-mix(in srgb, var(--a4-focus-desk-shade) calc(var(--a4-focus-amount) * 100%), transparent),
+        color-mix(in srgb, var(--a4-focus-desk-shade) calc(var(--a4-focus-amount) * 100%), transparent)
+      ),
       radial-gradient(ellipse 70% 62% at 50% 34%, var(--desk-lamp), transparent 72%),
       radial-gradient(ellipse 130% 105% at 50% 38%, transparent 52%, var(--desk-falloff)),
       var(--desk-grain);
     background-size:
+      100% 100%,
       100% 100%,
       100% 100%,
       220px 220px;

@@ -19,13 +19,13 @@ import {
   toAttributes,
   type A4AttributeName,
   type A4Bounds,
-  type A4Focus,
   type A4Highlight,
   type A4MarkDetail,
   type A4Marks,
   type A4Plane,
   type A4Render,
   type A4RenderRequest,
+  type A4Spotlight,
   type A4SheetElement,
   type A4ViewChange,
   type LensAttr,
@@ -44,6 +44,13 @@ export interface A4SheetHandle {
   caretOffset(): number | null;
   /** A row's mark, or the page mark, in client coordinates; null before the element is ready. */
   markBounds(row: number | "page"): A4Bounds | null;
+  /**
+   * Shade the page around a row of `text` (line-focus spec), drawn at once;
+   * null clears the shade. A spotlight for another grid clears it too.
+   */
+  spotlight(text: string, spot: A4Spotlight | null): void;
+  /** Paint rows `first` to `last` onto `canvas` at `cellPx` CSS px per cell; false before the element is ready, or for rows outside its grid. */
+  paintRows(canvas: HTMLCanvasElement, first: number, last: number, cellPx: number): boolean;
 }
 
 export interface A4SheetProps {
@@ -79,10 +86,6 @@ export interface A4SheetProps {
   onFocus?: () => void;
   /** The pointer reached a mark, or left the marks. */
   onMark?: (detail: A4MarkDetail) => void;
-  /** Rows lifted into focus, for the text they name; null lifts none. */
-  foci?: { readonly text: string; readonly foci: readonly A4Focus[] } | null | undefined;
-  /** The primary focus's strip settled, moved, or went (null). */
-  onStrip?: (bounds: A4Bounds | null) => void;
   onRender?: (render: A4Render) => void;
   onViewChange?: (view: A4ViewChange) => void;
   onPoseChange?: (pose: Pose) => void;
@@ -143,6 +146,30 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
         const el = host.current;
         return el && typeof el.markBounds === "function" ? el.markBounds(row) : null;
       },
+      spotlight: (text, spot) => {
+        const el = host.current;
+        if (!el || typeof el.setSpotlight !== "function") return;
+        if (!spot) {
+          el.clearSpotlight();
+          return;
+        }
+        try {
+          el.setSpotlight(text, spot);
+        } catch {
+          // A row past this sheet's grid (a preset change mid-focus): shade nothing rather than crash.
+          el.clearSpotlight();
+        }
+      },
+      paintRows: (canvas, first, last, cellPx) => {
+        const el = host.current;
+        if (!el || typeof el.paintRows !== "function") return false;
+        try {
+          el.paintRows(canvas, first, last, cellPx);
+          return true;
+        } catch {
+          return false;
+        }
+      },
     };
   }, []);
 
@@ -160,7 +187,6 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
     const onView = (e: CustomEvent<A4ViewChange>) => latest.current.onViewChange?.(e.detail);
     const onPose = (e: CustomEvent<Pose>) => latest.current.onPoseChange?.(e.detail);
     const onMark = (e: CustomEvent<A4MarkDetail>) => latest.current.onMark?.(e.detail);
-    const onStrip = (e: CustomEvent<A4Bounds | null>) => latest.current.onStrip?.(e.detail);
     el.addEventListener("input", onInput);
     el.addEventListener(A4_EVENTS.focus, onFocus);
     // Any press on the sheet (typing target, drag, or orbit) also makes it active.
@@ -169,7 +195,6 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
     el.addEventListener(A4_EVENTS.viewChange, onView);
     el.addEventListener(A4_EVENTS.poseChange, onPose);
     el.addEventListener(A4_EVENTS.mark, onMark);
-    el.addEventListener(A4_EVENTS.strip, onStrip);
     return () => {
       el.removeEventListener("input", onInput);
       el.removeEventListener(A4_EVENTS.focus, onFocus);
@@ -178,7 +203,6 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
       el.removeEventListener(A4_EVENTS.viewChange, onView);
       el.removeEventListener(A4_EVENTS.poseChange, onPose);
       el.removeEventListener(A4_EVENTS.mark, onMark);
-      el.removeEventListener(A4_EVENTS.strip, onStrip);
     };
   }, []);
 
@@ -216,29 +240,6 @@ export const A4Sheet = forwardRef<A4SheetHandle, A4SheetProps>(function A4Sheet(
       cancelled = true;
     };
   }, [highlights]);
-
-  // Foci: set when they change (by identity), cleared when null.
-  const { foci } = props;
-  useEffect(() => {
-    let cancelled = false;
-    void ensureDefined().then(() => {
-      const el = host.current;
-      if (cancelled || !el) return;
-      if (!foci || foci.foci.length === 0) {
-        el.clearFoci();
-        return;
-      }
-      try {
-        el.setFoci(foci.text, foci.foci);
-      } catch {
-        // Foci for another preset's grid: lift nothing rather than crash the page.
-        el.clearFoci();
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [foci]);
 
   // Value: only when it differs, so the caret stays put while typing.
   useEffect(() => {

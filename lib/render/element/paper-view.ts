@@ -6,30 +6,23 @@
  * - content (text, lens, plane, selection, grid, font, texture size) repaints
  *   and uploads the page texture;
  * - the pose re-deforms the paper;
- * - the view, zoom, and desk color update uniforms only.
- *
- * The line focus's strips are laid out on screen, lifted into the scene,
- * and drawn by the renderer's focus pass on every draw that has them; a press
- * on a strip lands in its row before anything beneath it.
+ * - the view, zoom, desk color, and the line focus's spotlight update
+ *   uniforms only.
  *
  * The renderer's lifecycle (creation token, device loss, the reason 3D is
  * unavailable) is `RendererLifecycle`'s.
  */
 
 import { cellAt, pixelRatio, PIXEL_RATIO_CAP, textureDensity } from "../../page/index.ts";
-import type { ScreenQuad, StripRect } from "../focus/layout.ts";
-import { center, liftedQuad, type Quad3, stripDepth, toScreen } from "../focus/scene.ts";
 import type { PageModel } from "../paint/model.ts";
 import { paintPage } from "../paint/page.ts";
 import type { Pose } from "../paper/deform.ts";
 import type { GpuProvider } from "../paper/gpu.ts";
 import { RendererLifecycle, type RendererState } from "../paper/lifecycle.ts";
 import { caretOffset } from "../paper/pick.ts";
-import type { Camera } from "../paper/camera.ts";
-import { PaperRenderer, type RendererStrip } from "../paper/renderer.ts";
-import type { A4Bounds, A4ViewChange } from "./contract.ts";
+import { PaperRenderer } from "../paper/renderer.ts";
+import type { A4ViewChange } from "./contract.ts";
 import type { EditorSelection } from "./editor.ts";
-import { placeStrips, primaryIndex, StripCanvases, type ViewStrip } from "./strips.ts";
 import { orbit, type SheetState, type SheetView } from "./state.ts";
 
 export interface PaperViewEvents {
@@ -50,8 +43,15 @@ export interface PaperFrame {
   readonly selection: EditorSelection;
   readonly fontFamily: string;
   readonly desk: DeskColor;
-  /** The line focus's strips, primary first. */
-  readonly strips: readonly ViewStrip[];
+  /** The line focus's spotlight: the shade's amount and the unshaded band (mm down the paper), or null. */
+  readonly shade: Spotlight | null;
+}
+
+/** A spotlight on the paper: `amount` of the full shade, leaving `top` to `bottom` (mm) unshaded. */
+export interface Spotlight {
+  readonly amount: number;
+  readonly top: number;
+  readonly bottom: number;
 }
 
 /** The parts of a frame that the page texture depends on. */
@@ -112,11 +112,6 @@ export class PaperView {
   /** The last frame drawn, for picking and the start of an orbit. */
   #frame: PaperFrame | null = null;
   #drag: { kind: "select"; anchor: number } | { kind: "orbit"; x: number; y: number; from: A4ViewChange } | null = null;
-  readonly #stripCanvases = new StripCanvases();
-  /** Each strip's last rectangle, so a sinking strip keeps its place. */
-  readonly #stripRects = new Map<string, StripRect>();
-  /** Whether the last draw had strips, so the next one clears them. */
-  #hadStrips = false;
 
   constructor(gpu: GpuProvider, events: PaperViewEvents) {
     this.#events = events;
@@ -150,7 +145,6 @@ export class PaperView {
   /** Repaint the texture on the next draw (fonts loaded, say). */
   invalidate(): void {
     this.#shown.content = null;
-    this.#stripCanvases.invalidate();
   }
 
   /** Destroy the renderer (the element left the document). */
@@ -160,11 +154,10 @@ export class PaperView {
     this.#drag = null;
   }
 
-  /** Draw a frame. Returns the primary strip's box in client coordinates, or null. */
-  draw(frame: PaperFrame): A4Bounds | null {
+  draw(frame: PaperFrame): void {
     this.#frame = frame;
     const renderer = this.#life.renderer;
-    if (!renderer) return null;
+    if (!renderer) return;
     const { model, state, selection } = frame;
     const shown = this.#shown;
     let dirty = renderer.resize();
@@ -209,64 +202,8 @@ export class PaperView {
       shown.desk = frame.desk;
       dirty = true;
     }
-    let primary: A4Bounds | null = null;
-    if (frame.strips.length > 0 || this.#hadStrips) {
-      primary = this.#drawStrips(renderer, frame, dpr);
-      this.#hadStrips = frame.strips.length > 0;
-      dirty = true;
-    }
+    if (renderer.setShade(frame.shade)) dirty = true;
     if (dirty) renderer.render();
-    return primary;
-  }
-
-  /** Lay out the frame's strips on screen, lift them into the scene, and hand them to the renderer. */
-  #drawStrips(renderer: PaperRenderer, frame: PaperFrame, dpr: number): A4Bounds | null {
-    const { model, strips } = frame;
-    this.#stripCanvases.keep(new Set(strips.map((s) => s.key)));
-    if (strips.length === 0) {
-      renderer.setStrips([]);
-      this.#stripRects.clear();
-      return null;
-    }
-    const cam: Camera = renderer.camera();
-    const css = renderer.cssSize();
-    const placed = strips.map((strip) => ({ strip, slot: renderer.slotQuad(strip.region) }));
-    const onScreen = (q: Quad3): ScreenQuad => [
-      toScreen(cam, css, q[0]),
-      toScreen(cam, css, q[1]),
-      toScreen(cam, css, q[2]),
-      toScreen(cam, css, q[3]),
-    ];
-    const rects = placeStrips(
-      css,
-      strips,
-      placed.map(({ strip, slot }) => ({
-        emphasis: strip.emphasis,
-        region: strip.region,
-        slot: onScreen(slot),
-        cellH: model.spec.cellH,
-      })),
-      this.#stripRects,
-    );
-    const toEye = normalized(cam.eye);
-    const out: RendererStrip[] = [];
-    placed.forEach(({ strip, slot }, i) => {
-      const rect = rects[i];
-      if (!rect) return;
-      const painted = this.#stripCanvases.paint(strip, model, rect.cellPx, {
-        dpr: Math.min(2, dpr),
-        fontFamily: frame.fontFamily,
-        grid: frame.state.grid,
-        selection: frame.selection,
-      });
-      const lifted = liftedQuad(cam, css, rect, stripDepth(cam, center(slot)));
-      out.push({ key: strip.key, slot, lifted, t: strip.t, toEye, source: painted.canvas, version: painted.version });
-    });
-    renderer.setStrips(out);
-    const first = rects[primaryIndex(strips)];
-    if (!first) return null;
-    const box = this.canvas.getBoundingClientRect();
-    return { left: box.left + first.x, top: box.top + first.y, width: first.w, height: first.h };
   }
 
   /** The paper point (mm) under a client-space point, or null off the paper. */
@@ -280,32 +217,14 @@ export class PaperView {
     return this.#drag !== null;
   }
 
-  /** The text offset under a client-space point, or null off the text. A strip comes before the page beneath it. */
+  /** The text offset under a client-space point, or null off the text. */
   #offsetAt(clientX: number, clientY: number): number | null {
     const model = this.#frame?.model;
-    if (!model) return null;
-    const onStrip = this.#stripOffset(clientX, clientY);
-    if (onStrip !== null) return onStrip;
     const hit = this.#life.renderer?.pick(clientX, clientY);
-    if (!hit) return null;
+    if (!model || !hit) return null;
     const cell = cellAt(hit.x, hit.y, model.spec);
     if (!cell) return null;
     return caretOffset(model.rows, model.text.length, cell.row, cell.col);
-  }
-
-  /** The text offset at the cell under a client-space point on a strip, or null off every strip. */
-  #stripOffset(clientX: number, clientY: number): number | null {
-    const frame = this.#frame;
-    const hit = this.#life.renderer?.pickStrip(clientX, clientY);
-    const strip = hit && frame?.strips.find((s) => s.key === hit.key);
-    if (!frame || !hit || !strip) return null;
-    const { spec, rows, text } = frame.model;
-    const { region } = strip;
-    const x = region.x + hit.u * region.w;
-    const y = region.y + hit.v * region.h;
-    const row = Math.min(Math.max(Math.floor((y - spec.marginY) / spec.cellH), region.rows[0]), region.rows[1]);
-    const col = Math.min(Math.max(Math.floor((x - spec.marginX) / spec.cellW), 0), spec.cols);
-    return caretOffset(rows, text.length, row, col);
   }
 
   #pointerDown(e: PointerEvent) {
@@ -348,10 +267,4 @@ export class PaperView {
     if (this.#drag?.kind === "orbit") this.canvas.style.cursor = "grab";
     this.#drag = null;
   }
-}
-
-/** A vector scaled to length 1. */
-function normalized(v: readonly [number, number, number]): [number, number, number] {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
 }

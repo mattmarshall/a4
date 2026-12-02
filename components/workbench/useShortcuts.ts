@@ -7,8 +7,7 @@
  * - F toggles focus mode when nothing editable has focus.
  * - Ctrl+. brings the caret's line into focus, or leaves it (line-focus
  *   spec). While a line is in focus, Alt+N and Alt+P step through lines,
- *   Alt+G then N or P through findings, Alt+H widens to the block, and
- *   Ctrl+G leaves. The Alt keys pass through when nothing is in focus, so
+ *   Alt+G then N or P through findings, and Ctrl+G leaves. The Alt keys pass through when nothing is in focus, so
  *   they type as usual (ñ, ©).
  * - Esc closes the innermost thing open. Menus, dialogs, and fields handle
  *   their own Esc first and mark it handled (`preventDefault`); otherwise Esc

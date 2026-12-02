@@ -6,6 +6,8 @@
 
 import type { PageModel } from "../paint/model.ts";
 import { paintPage } from "../paint/page.ts";
+import { SHADE_EDGE } from "../paper/uniforms.ts";
+import type { Spotlight } from "./paper-view.ts";
 
 export interface FlatSettings {
   /** CSS px per mm. */
@@ -24,6 +26,9 @@ export class FlatView {
   readonly #paper: HTMLDivElement;
   readonly #page: HTMLCanvasElement;
   readonly #grain: HTMLDivElement;
+  /** The line focus's shade over the page, clear across the spotlight's band. */
+  readonly #shade: HTMLDivElement;
+  #spotlight: Spotlight | null = null;
   #shown: { readonly model: PageModel; readonly settings: FlatSettings } | null = null;
 
   constructor(input: HTMLTextAreaElement) {
@@ -36,7 +41,33 @@ export class FlatView {
     this.#page.setAttribute("aria-hidden", "true");
     this.#grain = document.createElement("div");
     this.#grain.className = "grain";
-    for (const node of [this.#paper, this.#page, this.#grain, input]) this.element.appendChild(node);
+    this.#shade = document.createElement("div");
+    this.#shade.className = "shade";
+    this.#shade.setAttribute("aria-hidden", "true");
+    for (const node of [this.#paper, this.#page, this.#grain, this.#shade, input]) this.element.appendChild(node);
+  }
+
+  /** Shade the page around the spotlight's band (mm down the paper), or clear the shade. */
+  setShade(spotlight: Spotlight | null): void {
+    this.#spotlight = spotlight;
+    this.#applyShade();
+  }
+
+  #applyShade(): void {
+    const spot = this.#spotlight;
+    const scale = this.#shown?.settings.scale;
+    const style = this.#shade.style;
+    if (!spot || !scale || spot.amount <= 0) {
+      style.opacity = "0";
+      return;
+    }
+    const edge = SHADE_EDGE * scale;
+    const top = spot.top * scale;
+    const bottom = spot.bottom * scale;
+    const mask = `linear-gradient(to bottom, #000 ${top - edge}px, transparent ${top}px, transparent ${bottom}px, #000 ${bottom + edge}px)`;
+    style.maskImage = mask;
+    style.setProperty("-webkit-mask-image", mask);
+    style.opacity = String(spot.amount);
   }
 
   /** The paper point (mm) under a client-space point, with the page canvas's box; null before a draw. */
@@ -92,6 +123,9 @@ export class FlatView {
     this.#grain.style.height = `${paperH * scale}px`;
     this.#page.style.width = width;
     this.#page.style.height = height;
+    this.#shade.style.width = width;
+    this.#shade.style.height = height;
+    this.#applyShade();
   }
 
   /** Forget what was painted, so the next draw repaints (fonts loaded, say). */

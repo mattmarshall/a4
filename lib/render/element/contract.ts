@@ -315,41 +315,50 @@ export interface A4Marks {
   readonly page?: { readonly color: string; readonly finding: 0 | 1 | 2 } | null;
 }
 
-/**
- * A run of rows lifted into focus (setFoci, line-focus spec): from `first`
- * to `last` of the text's grid, counted from 0, either the primary focus or
- * a line related to it.
- */
-export interface A4Focus {
-  readonly rows: readonly [first: number, last: number];
-  readonly emphasis: "primary" | "related";
-}
-
-/** The most foci a sheet lifts at once. */
-const MAX_FOCI = 3;
-
-/**
- * Check foci against a grid of `gridRows` rows: each run inside the grid and
- * in order, at most one primary, and at most MAX_FOCI in all. Throws a
- * RangeError naming the first problem.
- */
-export function checkFoci(foci: readonly A4Focus[], gridRows: number): void {
-  if (foci.length > MAX_FOCI) throw new RangeError(`At most ${MAX_FOCI} foci, not ${foci.length}.`);
-  if (foci.filter((f) => f.emphasis === "primary").length > 1) throw new RangeError("At most one primary focus.");
-  for (const { rows, emphasis } of foci) {
-    const [first, last] = rows;
-    if (emphasis !== "primary" && emphasis !== "related")
-      throw new RangeError(`Unknown emphasis: ${String(emphasis)}.`);
-    if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first || last >= gridRows) {
-      throw new RangeError(`Rows ${first} to ${last} aren't in the text's ${gridRows} rows.`);
-    }
-  }
-}
-
 /** A span of the text to highlight (setHighlights), as character offsets. */
 export interface A4Highlight {
   readonly start: number;
   readonly end: number;
+}
+
+/**
+ * The line focus's spotlight on a sheet (setSpotlight, line-focus spec): the
+ * page shaded at `amount` (0 to 1) of the full shade, leaving row `row` of the
+ * text's grid unshaded. A fractional row places the band between rows; a null
+ * row shades the whole page.
+ */
+export interface A4Spotlight {
+  readonly row: number | null;
+  readonly amount: number;
+}
+
+/**
+ * Check a spotlight against a grid of `gridRows` rows: the amount from 0 to
+ * 1, and the row (whole or fractional) inside the grid, or null. Throws a
+ * RangeError naming the problem.
+ */
+export function checkSpotlight(spot: A4Spotlight, gridRows: number): void {
+  const { row, amount } = spot;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > 1) {
+    throw new RangeError(`A spotlight's amount is from 0 to 1, not ${String(amount)}.`);
+  }
+  if (row === null) return;
+  if (typeof row !== "number" || !Number.isFinite(row) || row < 0 || row > gridRows - 1) {
+    throw new RangeError(`Row ${String(row)} isn't in the text's ${gridRows} rows.`);
+  }
+}
+
+/**
+ * Check a run of rows to paint (paintRows) against a grid of `gridRows` rows,
+ * and the cell height, CSS px. Throws a RangeError naming the problem.
+ */
+export function checkPaintRows(first: number, last: number, cellPx: number, gridRows: number): void {
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first || last >= gridRows) {
+    throw new RangeError(`Rows ${String(first)} to ${String(last)} aren't in the text's ${gridRows} rows.`);
+  }
+  if (typeof cellPx !== "number" || !Number.isFinite(cellPx) || cellPx <= 0 || cellPx > 512) {
+    throw new RangeError(`A cell is more than 0 and at most 512 CSS px tall, not ${String(cellPx)}.`);
+  }
 }
 
 /** Events the element dispatches (bubbling and composed), with their details. */
@@ -359,8 +368,8 @@ export interface A4SheetEventMap {
   "a4-viewchange": CustomEvent<A4ViewChange>;
   "a4-posechange": CustomEvent<Pose>;
   "a4-mark": CustomEvent<A4MarkDetail>;
-  /** The primary focus's strip settled, moved, or went (null): its box in client coordinates. */
-  "a4-strip": CustomEvent<A4Bounds | null>;
+  /** What the rows paint changed (text, lens, highlights, selection, planes, marks, fonts): repaint any painted with paintRows. At most once a frame. */
+  "a4-paint": CustomEvent<null>;
 }
 
 export const A4_EVENTS = {
@@ -369,7 +378,7 @@ export const A4_EVENTS = {
   viewChange: "a4-viewchange",
   poseChange: "a4-posechange",
   mark: "a4-mark",
-  strip: "a4-strip",
+  paint: "a4-paint",
 } as const satisfies Record<string, keyof A4SheetEventMap>;
 
 type Detail<K extends keyof A4SheetEventMap> = A4SheetEventMap[K] extends CustomEvent<infer D> ? D : never;

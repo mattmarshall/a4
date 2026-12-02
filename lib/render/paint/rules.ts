@@ -118,6 +118,9 @@ function lozenge(ctx: Paint2D, x: number, y: number, h: number, fill: string): v
  * Above row 1, the page mark. Muted draws everything in pewter at 45%; Hidden
  * draws only the page mark.
  */
+/** How much thicker the mark under the pointer is drawn. */
+const HOT = 1.8;
+
 export function paintMarks(ctx: Paint2D, model: PageModel, theme: PaintTheme, f: PaintFrame): void {
   const { spec, rows, marks, marksMode } = model;
   const { k, top, ch } = f;
@@ -136,7 +139,9 @@ export function paintMarks(ctx: Paint2D, model: PageModel, theme: PaintTheme, f:
       if (muted) color = theme.marks.muted;
       const y = top + i * ch + ch * 0.29;
       ctx.fillStyle = color;
-      ctx.fillRect(x, y, g.track * k * frac, barH);
+      // The mark under the pointer thickens at once (line-focus spec).
+      const hot = i === model.hotRow ? HOT : 1;
+      ctx.fillRect(x, y - (barH * (hot - 1)) / 2, g.track * k * frac, barH * hot);
       if (mark?.ring) {
         ctx.strokeStyle = theme.marks.ring;
         ctx.lineWidth = Math.max(1, 0.25 * k);

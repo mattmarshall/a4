@@ -75,9 +75,14 @@ export const PALETTE = {
     pewter: "#a7a399",
     /** Every mark and lozenge when the marks are muted: pewter at 45%. */
     muted: "rgba(167, 163, 153, 0.45)",
-    /** A focused line's slot on the page (line-focus spec): a shallow hollow, and its shaded top edge. */
-    hollow: "rgba(40, 30, 10, 0.1)",
-    hollowEdge: "rgba(20, 14, 4, 0.08)",
+  },
+  /**
+   * The line focus's shade (line-focus spec), at its full amount: over the
+   * pages but the focused line's slot, and over the desk.
+   */
+  focus: {
+    shade: "rgba(0, 0, 0, 0.47)",
+    deskShade: "rgba(0, 0, 0, 0.33)",
   },
 } as const;
 

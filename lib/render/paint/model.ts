@@ -30,14 +30,6 @@ export interface PaintMarks {
 /** How the margin draws its marks. */
 export type MarksMode = "shown" | "muted" | "hidden";
 
-/** A focused run of rows' slot on the page (line-focus spec), in mm from the paper's top-left. */
-export interface PaintSlot {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
 /** A span of the text to highlight, as character offsets. */
 export interface PaintHighlight {
   readonly start: number;
@@ -65,8 +57,8 @@ export interface PageModel {
   readonly marksMode: MarksMode;
   /** Highlighted spans of this text. */
   readonly highlights: readonly PaintHighlight[];
-  /** The slots of the rows lifted into focus, drawn as shallow hollows. */
-  readonly slots: readonly PaintSlot[];
+  /** The row whose mark the pointer is on, drawn thicker; -1 for none. */
+  readonly hotRow: number;
 }
 
 /** Each character's segment style, from the lens's segments. */
@@ -107,13 +99,18 @@ export function pageModel(text: string, spec: PageSpec, lens: LensId, plane?: Pa
     marks: undefined,
     marksMode: "shown",
     highlights: [],
-    slots: [],
+    hotRow: -1,
   };
 }
 
 /** The same page with another plane (the layout and styles are reused). */
 export function withPlane(model: PageModel, plane: PagePlane | undefined): PageModel {
   return model.plane === plane ? model : { ...model, plane };
+}
+
+/** The same page with row `row`'s mark drawn thicker, as under the pointer (line-focus spec); -1 for none. */
+export function withHotRow(model: PageModel, row: number): PageModel {
+  return model.hotRow === row ? model : { ...model, hotRow: row };
 }
 
 /** The same page with other marks, mode, and highlights (the layout and styles are reused). */
@@ -125,9 +122,4 @@ export function withMarks(
 ): PageModel {
   if (model.marks === marks && model.marksMode === marksMode && model.highlights === highlights) return model;
   return { ...model, marks, marksMode, highlights };
-}
-
-/** The same page with other focus slots (the layout and styles are reused). */
-export function withSlots(model: PageModel, slots: readonly PaintSlot[]): PageModel {
-  return model.slots === slots ? model : { ...model, slots };
 }

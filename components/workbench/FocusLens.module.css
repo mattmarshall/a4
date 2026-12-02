@@ -1,0 +1,74 @@
+/* The line focus's lens (line-focus spec): a band across the desk, square to
+   the screen, that the focused line and its neighbors scroll through, with
+   the row's readout in a rail under them. FocusLens sets its geometry and
+   moves its rows; this only styles them. */
+
+/* The layer order, again: whichever stylesheet loads first sets it. */
+@layer theme, tokens, base, components, utilities, layout, print;
+
+@layer components {
+  .lens {
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    z-index: var(--z-desk-tools);
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--a4-paper);
+    border-top: 1px solid var(--a4-deco-brass);
+    border-bottom: 1px solid var(--a4-deco-brass);
+    box-shadow: var(--shadow);
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+  }
+
+  /* The rows fade into the lens's top and bottom edges. */
+  .track {
+    position: relative;
+    overflow: hidden;
+    mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+  }
+
+  .row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    will-change: transform, filter, opacity;
+  }
+
+  .number {
+    flex: none;
+    box-sizing: border-box;
+    text-align: right;
+    color: var(--a4-deco-brass);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .glyphs {
+    flex: none;
+    display: block;
+  }
+
+  .mark {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bar {
+    display: block;
+    height: 4px;
+    border-radius: 1px;
+  }
+
+  .rail {
+    padding: 6px 12px 8px;
+    border-top: 1px solid var(--a4-deco-highlight);
+  }
+}

@@ -1,5 +1,6 @@
-/* The margin's cards (margin-marks spec): a row card and the page card,
-   framed in the desk style (deco.module.css) and placed beside the mark. */
+/* The margin's readouts (margin-marks spec): a row's readout in the line
+   focus's lens rail, on the paper, and the page card, framed in the desk
+   style (deco.module.css) and placed beside the page mark. */
 
 /* The layer order, again: whichever stylesheet loads first sets it. */
 @layer theme, tokens, base, components, utilities, layout, print;
@@ -63,5 +64,70 @@
   .hint {
     margin: 0;
     color: var(--muted);
+  }
+
+  /* A row's readout: two lines of readings on the lens's paper, its actions at the right. */
+  .readout {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--a4-ink);
+    font-size: var(--text-12-5);
+    line-height: 1.5;
+  }
+
+  .readings {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .line {
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .readout .heading {
+    margin: 0;
+    font-size: inherit;
+  }
+
+  .sep,
+  .readout .rest {
+    color: color-mix(in srgb, var(--a4-ink) 68%, transparent);
+  }
+
+  .finding {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 12px;
+  }
+
+  .readoutActions {
+    flex: none;
+    display: flex;
+    gap: 4px;
+  }
+
+  .action {
+    padding: 2px 8px;
+    border: 1px solid var(--a4-deco-brass);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--a4-deco-brass-dark);
+    font: inherit;
+    font-size: var(--text-12);
+    cursor: pointer;
+  }
+
+  .action:hover,
+  .action[aria-pressed="true"] {
+    background: var(--a4-deco-highlight);
+  }
+
+  .action:focus-visible {
+    outline: 2px solid var(--a4-deco-brass);
+    outline-offset: 1px;
   }
 }

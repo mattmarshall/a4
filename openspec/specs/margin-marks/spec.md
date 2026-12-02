@@ -90,14 +90,15 @@ more of the columns. A warning's lozenge SHALL be brass, a note's gray.
 - **THEN** rows 4 and 12 each show a brass lozenge
 
 ### Requirement: Row cards
-Hovering a row's mark, or pressing Ctrl+. (period) with the caret on a row,
-SHALL open that row's card: the row number and columns used, the stack's
-reading, the other stacks' readings, then its findings. Esc, or the pointer
-leaving both the marks and the card, SHALL close it.
+Resting the pointer on a row's mark for 200 ms, or pressing Ctrl+. (period)
+with the caret on a row, SHALL bring that row's line into focus and open its
+card as the line's caption: the row number and columns used, the stack's
+reading, the other stacks' readings, then its findings. Esc, or the focus
+leaving, SHALL close it.
 
 #### Scenario: Asking a mark
 - **GIVEN** Repetition is chosen, and row 9 holds "rollout", used 6 times on the page
-- **WHEN** the person hovers row 9's mark
+- **WHEN** the person rests the pointer on row 9's mark for 200 ms
 - **THEN** a card opens whose first reading names "rollout" and its 6 uses, followed by row 9's kind, cost, and change
 
 #### Scenario: From the keyboard
@@ -121,13 +122,13 @@ and **Show on the page** or **Hide from the page**.
 - **THEN** all 6 occurrences of "rollout" are highlighted on the page, and the card offers Unmark "rollout"
 
 ### Requirement: The line previews its stack
-While a row's card is open, that row SHALL show the stack's lens, and the
-other rows SHALL keep theirs.
+While a row is in focus, that row and its strip SHALL show the stack's lens,
+and the other rows SHALL keep theirs.
 
 #### Scenario: Previewing Cost
 - **GIVEN** Cost is chosen and nothing is shown on the page
-- **WHEN** row 11's card opens
-- **THEN** row 11 shows its token boundaries and no other row does
+- **WHEN** row 11 comes into focus
+- **THEN** row 11 and its strip show its token boundaries and no other row does
 
 ### Requirement: Showing a stack on the page
 Show on the page SHALL apply the stack's lens to the whole page: Structure
@@ -154,16 +155,22 @@ verdict, lines changed against the reference, and rows with findings.
 ### Requirement: Markers
 A **Markers** select beside the stack SHALL offer Shown, Muted, and Hidden,
 Shown by default and remembered in the browser. Muted SHALL draw every mark
-and lozenge in gray at 45% opacity. Hidden SHALL draw no row marks and open
-no row cards; the page mark SHALL stay.
+and lozenge in gray at 45% opacity. Hidden SHALL draw no row marks, and
+hovering the margin SHALL bring up no focus or row card; Ctrl+. SHALL still
+bring the caret's line into focus with its card. The page mark SHALL stay.
 
 #### Scenario: Muting
 - **WHEN** the person chooses Muted
-- **THEN** every row mark and lozenge is gray and faint, and hovering a mark still opens its card
+- **THEN** every row mark and lozenge is gray and faint, and resting on a mark still brings its line into focus with its card
 
 #### Scenario: Hiding
 - **WHEN** the person chooses Hidden
 - **THEN** no row marks are drawn, hovering the margin opens no card, and the page mark stays
+
+#### Scenario: Keys with hidden markers
+- **GIVEN** Hidden is chosen, and the caret is on row 6
+- **WHEN** the person presses Ctrl+.
+- **THEN** row 6's line comes into focus with its card
 
 ### Requirement: Marks stay on the device
 Computing marks and cards SHALL make no network request. Close-in-meaning

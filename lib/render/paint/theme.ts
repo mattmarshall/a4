@@ -32,8 +32,6 @@ export interface PaintTheme {
     readonly ring: string;
     readonly highlight: string;
   };
-  /** A focused line's slot: the hollow's fill, and the shade along its top edge. */
-  readonly slot: { readonly fill: string; readonly edge: string };
   /** Every segment style's paint. */
   readonly segments: Readonly<Record<SegmentStyle, CellStyle>>;
   /** The Structure lens's band behind each kind of line. */
@@ -61,7 +59,6 @@ export const PAINT_THEME: PaintTheme = {
     ring: PALETTE.deco.brass,
     highlight: PALETTE.deco.highlight,
   },
-  slot: { fill: PALETTE.deco.hollow, edge: PALETTE.deco.hollowEdge },
   segments: {
     dim: { color: lens.dim },
     syntax: { color: lens.syntax, background: lens.syntaxWash, weight: 600 },

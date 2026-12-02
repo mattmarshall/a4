@@ -1,29 +1,28 @@
 "use client";
 
 /**
- * The line focus in the Workbench (line-focus spec): which line is in focus,
- * from the pointer (after the hover pause) or from the keys (following the
- * caret), the foci each sheet lifts, and where the caption goes. The row card
- * is the focused line's caption; useMarginMarks keeps the page card.
+ * The line focus in the Workbench (line-focus spec): which one line in the
+ * scene is in focus, from the pointer (by its intent) or from the keys
+ * (following the caret), and moving it by scrolling the lens. The machine
+ * that reads the pointer runs in a ref, so pointer moves re-render nothing
+ * until the line in focus changes.
  */
 
-import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PageReadout } from "@/lib/analysis";
 import { layoutRows, type PageSpec, type VisualRow } from "@/lib/page";
-import type { A4Bounds, A4Focus, A4MarkDetail } from "@/lib/render";
+import type { A4MarkDetail } from "@/lib/render";
 import type { Slot } from "@/lib/workspace";
 import type { A4SheetHandle } from "../A4Sheet";
 import {
-  blockRows,
   type FocusAction,
-  fociFor,
-  HOVER_IDLE,
-  type HoverEvent,
   hasText,
-  hoverDeadline,
-  hoverStep,
-  type LineFocus,
+  INTENT_IDLE,
+  type IntentEvent,
+  intentDeadline,
+  intentStep,
   nextRow,
+  type PointerOver,
   type RowTarget,
   shownRow,
 } from "./line-focus";
@@ -32,23 +31,12 @@ export interface LineFocusInput {
   readonly texts: Readonly<Record<Slot, string>>;
   readonly specs: Readonly<Record<Slot, PageSpec>>;
   readonly readouts: Readonly<Record<Slot, PageReadout>>;
-  readonly compare: boolean;
-  /** Similarity at which a line restates another, per sheet, while its model readings are current. */
-  readonly restateAt: Readonly<Record<Slot, number | null>>;
-  /** Whether hovering a mark brings its line up (not with the markers hidden). */
+  /** Whether the pointer can bring a line up (not with the markers hidden). */
   readonly hover: boolean;
   /** The sheet the keys act on. */
   readonly active: Slot;
   readonly handles: Readonly<Record<Slot, RefObject<A4SheetHandle | null>>>;
 }
-
-/** Where the caption goes: the strip's box, and which side of it. */
-interface Caption extends RowTarget {
-  readonly bounds: A4Bounds;
-  readonly place: "below" | "above";
-}
-
-type Foci = { readonly text: string; readonly foci: readonly A4Focus[] } | null;
 
 /** The row holding a text offset. */
 function rowAt(rows: readonly VisualRow[], offset: number): number {
@@ -56,25 +44,127 @@ function rowAt(rows: readonly VisualRow[], offset: number): number {
   return i < 0 ? Math.max(0, rows.length - 1) : i;
 }
 
+const same = (a: RowTarget | null, b: RowTarget | null) => a?.slot === b?.slot && a?.row === b?.row;
+
+/** The mark the pointer is on: where it came in (y, CSS px), from which way, and the row's height on screen. */
+interface OnMark {
+  readonly target: RowTarget;
+  readonly y0: number;
+  readonly direction: -1 | 0 | 1;
+  readonly rowPx: number;
+}
+
 export function useLineFocus(input: LineFocusInput) {
-  const { texts, specs, readouts, compare, restateAt, hover: hoverOn, active, handles } = input;
+  const { texts, specs, readouts, hover: hoverOn, active, handles } = input;
   const rowsA = useMemo(() => layoutRows(texts.a, specs.a.cols), [texts.a, specs.a.cols]);
   const rowsB = useMemo(() => layoutRows(texts.b, specs.b.cols), [texts.b, specs.b.cols]);
   const rows: Record<Slot, readonly VisualRow[]> = useMemo(() => ({ a: rowsA, b: rowsB }), [rowsA, rowsB]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
 
-  // The pointer's focus, after the hover pause.
-  const [hover, setHover] = useState(HOVER_IDLE);
-  const hoverEvent = useCallback((e: HoverEvent) => setHover((h) => hoverStep(h, e, performance.now())), []);
+  // The pointer's intent, and the line it has up (the only part React sees).
+  const intent = useRef(INTENT_IDLE);
+  const [pointerUp, setPointerUp] = useState<RowTarget | null>(null);
+  const upRef = useRef<RowTarget | null>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const onMarkRef = useRef<OnMark | null>(null);
+  const onLens = useRef(false);
+  const timer = useRef<{ kind: "frame" | "timeout"; id: number } | null>(null);
+
+  /** What the pointer is over now, for the intent machine. */
+  const over = useCallback((): PointerOver => {
+    if (onLens.current) return { kind: "lens" };
+    const m = onMarkRef.current;
+    if (!m) return { kind: "away" };
+    const y = pointer.current?.y ?? m.y0;
+    let fraction = 0.5;
+    if (m.direction > 0) fraction = (y - m.y0) / m.rowPx;
+    else if (m.direction < 0) fraction = 1 - (m.y0 - y) / m.rowPx;
+    fraction = Math.min(1, Math.max(0, fraction));
+    return { kind: "mark", target: m.target, fraction, text: hasText(rowsRef.current[m.target.slot], m.target.row) };
+  }, []);
+
+  const run = useCallback((e: IntentEvent) => {
+    const now = performance.now();
+    const next = intentStep(intent.current, e, now);
+    intent.current = next;
+    if (!same(upRef.current, next.up)) {
+      upRef.current = next.up;
+      setPointerUp(next.up);
+    }
+    const t = timer.current;
+    if (t) {
+      if (t.kind === "frame") cancelAnimationFrame(t.id);
+      else clearTimeout(t.id);
+      timer.current = null;
+    }
+    const due = intentDeadline(next, now);
+    if (due === null) return;
+    // Watching ticks every frame (the pointer's speed decays when it stops); leaving waits for its drop.
+    if (next.phase === "watching") {
+      timer.current = { kind: "frame", id: requestAnimationFrame(() => run({ type: "tick" })) };
+    } else {
+      timer.current = { kind: "timeout", id: window.setTimeout(() => run({ type: "tick" }), Math.max(0, due - now)) };
+    }
+  }, []);
+
+  // Pointer samples for the pointer's speed, while hovering can bring a line up.
   useEffect(() => {
-    const at = hoverDeadline(hover);
-    if (at === null) return;
-    const id = setTimeout(() => hoverEvent({ type: "tick" }), Math.max(0, at - performance.now()));
-    return () => clearTimeout(id);
-  }, [hover, hoverEvent]);
+    if (!hoverOn) {
+      onMarkRef.current = null;
+      run({ type: "reset" });
+      return;
+    }
+    const move = (e: PointerEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY };
+      run({ type: "pointer", x: e.clientX, y: e.clientY, over: over() });
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, [hoverOn, run, over]);
 
-  // The keys' focus: the caret's row on a sheet, and whether it's widened to its block.
+  useEffect(
+    () => () => {
+      const t = timer.current;
+      if (t?.kind === "frame") cancelAnimationFrame(t.id);
+      else if (t) clearTimeout(t.id);
+    },
+    [],
+  );
+
+  /** The pointer reached a row's mark on sheet `slot`, or left the marks. */
+  const onMark = useCallback(
+    (slot: Slot, detail: A4MarkDetail) => {
+      if (!hoverOn || detail.target !== "row" || detail.row === null) {
+        onMarkRef.current = null;
+        run({ type: "over", over: over() });
+        return;
+      }
+      const row = detail.row;
+      const prev = onMarkRef.current;
+      const direction: -1 | 0 | 1 =
+        prev && prev.target.slot === slot ? (Math.sign(row - prev.target.row) as -1 | 0 | 1) : 0;
+      const box = handles[slot].current?.markBounds(row) ?? detail.bounds;
+      const y = pointer.current?.y ?? (detail.bounds ? detail.bounds.top + detail.bounds.height / 2 : 0);
+      onMarkRef.current = { target: { slot, row }, y0: y, direction, rowPx: Math.max(4, box?.height ?? 12) };
+      run({ type: "over", over: over() });
+    },
+    [hoverOn, handles, run, over],
+  );
+
+  const lensEnter = useCallback(() => {
+    onLens.current = true;
+    run({ type: "over", over: over() });
+  }, [run, over]);
+  const lensLeave = useCallback(() => {
+    onLens.current = false;
+    run({ type: "over", over: over() });
+  }, [run, over]);
+
+  // The keys' focus: the caret's row on a sheet.
   const [keys, setKeys] = useState<RowTarget | null>(null);
-  const [block, setBlock] = useState(false);
+  /** The caret's row when the keys last looked, so only a real move of the caret moves the focus. */
+  const lastCaret = useRef<RowTarget | null>(null);
 
   const caretRow = useCallback(
     (slot: Slot): number | null => {
@@ -84,7 +174,7 @@ export function useLineFocus(input: LineFocusInput) {
     [handles, rows],
   );
 
-  // While the keys hold the focus, it follows the caret, however the caret moves.
+  // While the keys hold the focus, it follows the caret when the caret moves, however it moves.
   const keysSlot = keys?.slot ?? null;
   useEffect(() => {
     if (keysSlot === null) return;
@@ -93,7 +183,10 @@ export function useLineFocus(input: LineFocusInput) {
       requestAnimationFrame(() => {
         const row = caretRow(keysSlot);
         if (row === null) return;
-        setKeys((k) => (k && k.slot === keysSlot && k.row !== row ? { slot: keysSlot, row } : k));
+        const caret = { slot: keysSlot, row };
+        if (same(caret, lastCaret.current)) return;
+        lastCaret.current = caret;
+        setKeys((k) => (k && k.slot === keysSlot && k.row !== row ? caret : k));
       });
     };
     const events = ["keyup", "pointerup", "input"] as const;
@@ -103,64 +196,40 @@ export function useLineFocus(input: LineFocusInput) {
     };
   }, [keysSlot, caretRow]);
 
-  // What's in focus: the pointer's line while it's up, otherwise the keys'; nothing on a blank row.
-  const shown: RowTarget | null = shownRow(hover, keys);
-  const focus: LineFocus | null = useMemo(() => {
-    if (!shown || !hasText(rows[shown.slot], shown.row)) return null;
-    const widened = block && !hover.up ? blockRows(rows[shown.slot], shown.row) : null;
-    return { slot: shown.slot, row: shown.row, block: widened };
-  }, [shown, rows, block, hover.up]);
+  // What's in focus: the pointer's line while it has one up, otherwise the keys'; nothing on a blank row.
+  const shown = shownRow({ ...INTENT_IDLE, up: pointerUp }, keys);
+  const shownSlot = shown?.slot ?? null;
+  const shownIndex = shown?.row ?? null;
+  const focus: RowTarget | null = useMemo(() => {
+    if (shownSlot === null || shownIndex === null || !hasText(rows[shownSlot], shownIndex)) return null;
+    return { slot: shownSlot, row: shownIndex };
+  }, [shownSlot, shownIndex, rows]);
 
-  // Each sheet's foci, the same object while they don't change.
-  const focusKey = focus ? `${focus.slot}:${focus.row}:${focus.block?.join("-") ?? ""}` : "";
-  const { a: textA, b: textB } = texts;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `focus` is keyed by focusKey.
-  const foci: Record<Slot, Foci> = useMemo(() => {
-    const sheets = { a: { text: textA, readout: readouts.a }, b: { text: textB, readout: readouts.b } };
-    const by = fociFor(focus, sheets, { compare, restateAt });
-    const one = (slot: Slot): Foci => (by[slot].length ? { text: sheets[slot].text, foci: by[slot] } : null);
-    return { a: one("a"), b: one("b") };
-  }, [focusKey, textA, textB, readouts, compare, restateAt]);
-
-  // The settled primary strip, from the sheets' a4-strip events.
-  const [strip, setStrip] = useState<{ slot: Slot; bounds: A4Bounds } | null>(null);
-  const onStrip = useCallback((slot: Slot, bounds: A4Bounds | null) => {
-    setStrip((s) => {
-      if (bounds) return { slot, bounds };
-      return s?.slot === slot ? null : s;
-    });
-  }, []);
-
-  const caption: Caption | null = useMemo(() => {
-    if (!focus || !strip || strip.slot !== focus.slot) return null;
-    const mark = handles[focus.slot].current?.markBounds(focus.block?.[0] ?? focus.row);
-    // On the side of the strip away from its slot, so the slot and the faces joining them stay in view.
-    const place = mark && strip.bounds.top > mark.top ? "below" : "above";
-    return { slot: focus.slot, row: focus.row, bounds: strip.bounds, place };
-  }, [focus, strip, handles]);
-
-  /** Put the caret on `row` of sheet `slot`, at the caret's column where the row is long enough; the keys take the focus there. */
+  /** Put the caret on `row` of sheet `slot` at column `col`, or at the caret's column; the keys take the focus there. */
   const moveTo = useCallback(
-    (slot: Slot, row: number) => {
+    (slot: Slot, row: number, col?: number) => {
       const target = rows[slot][row];
       const handle = handles[slot].current;
       if (!target || !handle) return;
-      const offset = handle.caretOffset();
-      const from = offset === null ? null : rows[slot][rowAt(rows[slot], offset)];
-      const col = from && offset !== null ? offset - from.start : 0;
-      const at = target.start + Math.min(col, target.end - target.start);
-      handle.select(at, at);
-      setHover(HOVER_IDLE);
+      let at = col;
+      if (at === undefined) {
+        const offset = handle.caretOffset();
+        const from = offset === null ? null : rows[slot][rowAt(rows[slot], offset)];
+        at = from && offset !== null ? offset - from.start : 0;
+      }
+      const offset = target.start + Math.min(Math.max(0, at), target.end - target.start);
+      handle.select(offset, offset);
+      lastCaret.current = { slot, row };
+      run({ type: "reset" });
       setKeys({ slot, row });
     },
-    [rows, handles],
+    [rows, handles, run],
   );
 
   const leave = useCallback(() => {
     setKeys(null);
-    setBlock(false);
-    setHover(HOVER_IDLE);
-  }, []);
+    run({ type: "reset" });
+  }, [run]);
 
   /** Ctrl+.: bring the caret's line into focus, or leave it when it's the line in focus. */
   const toggle = useCallback(() => {
@@ -170,10 +239,10 @@ export function useLineFocus(input: LineFocusInput) {
       leave();
       return;
     }
-    setHover(HOVER_IDLE);
-    setBlock(false);
+    lastCaret.current = { slot: active, row };
+    run({ type: "reset" });
     setKeys({ slot: active, row });
-  }, [active, caretRow, focus, leave]);
+  }, [active, caretRow, focus, leave, run]);
 
   const act = useCallback(
     (action: Exclude<FocusAction, "toggle" | "prefix" | "cancel">) => {
@@ -182,10 +251,7 @@ export function useLineFocus(input: LineFocusInput) {
         return;
       }
       if (!focus) return;
-      if (action === "block") {
-        if (!hover.up) setBlock((b) => !b);
-        return;
-      }
+      // From the row in focus, which scrolling may have moved away from the caret.
       const { slot, row } = focus;
       const count = rows[slot].length;
       const finding = (r: number) => (readouts[slot].rows[r]?.findings.length ?? 0) > 0;
@@ -195,40 +261,38 @@ export function useLineFocus(input: LineFocusInput) {
       else if (action === "previous") to = nextRow(count, row, -1, text);
       else if (action === "next-finding") to = nextRow(count, row, 1, finding);
       else to = nextRow(count, row, -1, finding);
-      setBlock(false);
       moveTo(slot, to ?? row);
     },
-    [focus, hover.up, rows, readouts, moveTo, leave],
+    [focus, rows, readouts, moveTo, leave],
   );
 
-  // Hovering: a row with text brings it up after the pause; anything else is leaving the marks.
-  const onMark = useCallback(
-    (slot: Slot, detail: A4MarkDetail) => {
-      const row = detail.target === "row" ? detail.row : null;
-      const ok = hoverOn && row !== null && hasText(rows[slot], row);
-      hoverEvent({ type: "mark", target: ok && row !== null ? { slot, row } : null });
+  /** Move the focus to `row` on its sheet without moving the caret (scrolling the lens, or Go to row from the pointer). */
+  const scrollTo = useCallback(
+    (row: number) => {
+      if (!focus || row === focus.row) return;
+      if (intent.current.up) run({ type: "goto", target: { slot: focus.slot, row } });
+      else setKeys({ slot: focus.slot, row });
     },
-    [hoverOn, rows, hoverEvent],
+    [focus, run],
   );
-
-  // Hidden markers bring nothing up from hovering.
-  useEffect(() => {
-    if (!hoverOn) setHover(HOVER_IDLE);
-  }, [hoverOn]);
 
   return {
     focus,
-    foci,
-    caption,
+    /** Each sheet's rows, as the focus lays them out. */
+    rows,
     onMark,
-    onStrip,
-    captionEnter: () => hoverEvent({ type: "caption", inside: true }),
-    captionLeave: () => hoverEvent({ type: "caption", inside: false }),
-    /** Go to row `row` on the focused line's sheet. */
+    lensEnter,
+    lensLeave,
+    /** Go to row `row` on the focused line's sheet: the caret moves there when the keys hold the focus. */
     goTo(row: number) {
       if (!focus) return;
-      if (hover.up) hoverEvent({ type: "goto", target: { slot: focus.slot, row } });
+      if (intent.current.up) run({ type: "goto", target: { slot: focus.slot, row } });
       else moveTo(focus.slot, row);
+    },
+    scrollTo,
+    /** A press on a line in the lens: the caret goes to that row and column, and the keys hold the focus. */
+    press(row: number, col: number) {
+      if (focus) moveTo(focus.slot, row, col);
     },
     toggle,
     act,

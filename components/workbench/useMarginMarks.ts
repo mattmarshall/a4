@@ -4,9 +4,9 @@
  * The margin marks for the Workbench (margin-marks spec): the stack, Markers,
  * and Show on the page settings; each sheet's row readout and the marks,
  * lens, lens row, planes, and highlights it hands its sheet; the page card;
- * the ring left on a row after Go to row; and the marked word. The row card
- * is the focused line's caption (useLineFocus). The cards draw from what
- * this returns (MarginCards.tsx).
+ * the ring left on a row after Go to row; and the marked word. A row's
+ * readout shows in the line focus's lens (FocusLens), and the page card
+ * beside the page mark; both draw from what this returns (MarginCards.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

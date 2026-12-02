@@ -170,42 +170,53 @@ other control is one click away.
     desk lamp, or in 2D without it, and loads on first use.
   - **Markers:** Shown, Muted (gray and faint), or Hidden (no row marks; the
     page mark stays).
-  - **Cards:** a row's card is the caption of its line focus (below). It
-    shows the stack's reading first, then the other stacks', then the
-    findings. **Go to row N** brings a restated or duplicated row into focus,
-    **Mark "word"** highlights a repeated word across the page, and **Show
-    on the page** applies the stack's lens to the whole page (Structure,
-    Tokens, Repetition, or the changes wash). While a row is in focus, it
-    previews that lens.
+  - **Readouts:** a row's readout sits in the line focus's lens (below), in
+    a rail under its lines: the row and the stack's reading first, then its
+    findings, or the other stacks' readings when it has none. **Go to row N**
+    brings a restated or duplicated row into focus, **Mark "word"**
+    highlights a repeated word across the page, and **Show on the page**
+    applies the stack's lens to the whole page (Structure, Tokens,
+    Repetition, or the changes wash). While a row is in focus, it previews
+    that lens.
   - **The page mark**, above the marks, shows rows used. Hover it for rows,
     tokens, the verdict, changed lines, and rows with findings.
-- **Line focus**: rest the pointer on a row's mark, or press **Ctrl+.** on a
-  row, and that line lifts off the page (line-focus spec).
-  - **The strip:** the line rises as a strip, square to the screen whatever
-    the pose, its cells at least 1.5 times their size on the page. It's
-    repainted sharp and lit by the desk lamp. It casts a shadow on the hollow
-    it left, and pale brass faces join it to that hollow. In Flat, it rises
-    over the page the same way.
-  - **Related lines:** a line it duplicates or restates rises beside it,
-    smaller. In Compare, the matching line on the other sheet rises too.
-  - **The pause:** a line comes up once the pointer has rested on its mark
-    for 200 ms, so sweeping across the margin brings nothing up. While one
-    is up, another mark takes over after 100 ms. It drops 150 ms after the
-    pointer leaves the marks and the caption.
-  - **The caption:** the row's card, on the side of the strip away from its
-    slot.
+- **Line focus**: slow the pointer on a row's mark, or press **Ctrl+.** on a
+  row, and that line comes into focus in a lens (line-focus spec).
+  - **The lens:** a band across the middle of the desk, square to the screen
+    whatever the pose, as wide as the desk less 16 px each side. Every column
+    of the page fits at one cell size, painted sharp. The focused line sits
+    between the line above and the line below, each blurred 2.6 px and faded
+    32% for each row it is from the center. When the focus moves, the text
+    scrolls through the lens, and the lens stays put.
+  - **The shade:** the rest of the scene darkens: the page's other rows, the
+    other sheet in Compare, and the desk. The line's slot on its page stays
+    lit and glides with the scroll, lying on the paper through any tilt or
+    curl. Only one line in the scene is in focus at a time.
+  - **The pointer's intent:** a line comes up once the pointer is moving
+    slower than 0.35 px/ms and has stayed that slow on its mark for 70 ms, so
+    a quick pass over the margin brings nothing up. The mark under the
+    pointer thickens at once. Once a line is up, each mark you reach takes
+    the focus at once, a fifth of a row past the edge. The focus drops 240 ms
+    after the pointer leaves the marks and the lens, and for 700 ms after
+    that, the next mark comes up at once.
+  - **Scrolling:** scroll over the lens to move through the lines. A trackpad
+    moves a line for each line height of travel and settles on a line with
+    text; a mouse wheel steps a line for each notch. Past the first or last
+    line, the text pulls back. Scrolling moves the focus, not the caret.
+  - **The readout:** the row's readout and its actions, in the lens's rail
+    under its lines. Nothing opens over the text.
   - **Keys:** **Ctrl+.** brings the caret's line into focus, or leaves it.
     While a line is in focus:
-    - **Alt+N** and **Alt+P** step to the next or previous line with text;
+    - **Alt+N** and **Alt+P** step to the next or previous line with text,
+      from the line in focus;
     - **Alt+G**, then **N** or **P**, jumps to the next or previous line
       with a finding;
-    - **Alt+H** widens the focus to the paragraph around the caret;
     - **Ctrl+G** or **Esc** leaves.
 
     The focus follows the caret, so the arrow keys move it too. With nothing
     in focus, the Alt keys type as usual (ñ, ©).
-  - **Pressing the strip** puts the caret in that line, at the cell you
-    pressed.
+  - **Pressing a line** in the lens, a blurred neighbor included, puts the
+    caret there, at the cell you pressed.
 - **Inspector**: the analysis on the right, in sections:
   - Verdict, The page, and Findings start open.
   - Shape, Most repeated, and Models start closed.
@@ -252,18 +263,21 @@ other control is one click away.
   the semantic model's findings, changes against a reference, and findings),
   and each stack's tone per row. The app colors the tones from
   `PALETTE.deco`, and one painter (`paintMarks`) draws them in 3D and Flat.
-- **Line focus** (`lib/render/focus/`, `components/workbench/line-focus.ts`):
-  - **Layout:** each strip's rectangle is decided on screen first, clear of
-    its slot and fitted to the canvas.
-  - **3D:** the renderer lifts the rectangle to one depth, 40 mm nearer the
-    eye than the slot, so it stands square to the screen. It draws the strip,
-    its shadow, and its side faces in the paper's own pass and depth buffer.
-  - **Flat:** a 2D layer draws the same rectangle.
-  - **The strip's texture:** the page's own layers, painted at the strip's
-    size.
-  - **Motion:** strips rise and sink on the reel's spring.
-  - **The app:** the Workbench decides what's in focus, from the hover pause
-    and the keys.
+- **Line focus** (`components/workbench/FocusLens.tsx`, `line-focus.ts`, and
+  `useLineFocus.ts`):
+  - **Intent:** a pure state machine reads the pointer's speed from its
+    samples, and its row from `a4-mark`. A pure wheel model turns scroll
+    events into rows. Node tests both.
+  - **The lens:** one per desk. Five row canvases, painted by each sheet's
+    `paintRows`, are moved, blurred, and faded by the compositor. They
+    repaint only on `a4-paint`, a resize, or a new row.
+  - **Motion:** the lens owns every spring (rising, scrolling, and the
+    cross-fade between sheets), all critically damped. Each frame while one
+    moves, it calls `setSpotlight` on every sheet and shades the desk with a
+    background layer. Nothing runs at rest.
+  - **The shade:** in 3D, the paper shader darkens everything outside the
+    spotlight's band, measured in millimeters on the paper. In Flat, a
+    masked layer over the page does the same.
 - **Styles** (`app/globals.css`, and a `*.module.css` beside each panel):
   - Every rule sits in a cascade layer, lowest first: Tailwind's `theme`,
     `tokens`, `base` (Tailwind's preflight, then ours), `components`,
@@ -351,14 +365,19 @@ the sheet under another tag too; each extra name gets its own subclass.
   gray gauge otherwise. The wrong number of rows throws a `RangeError`, and
   `clearMarks()` goes back to the gauge. `markBounds(row)` (or `"page"`)
   gives a mark's box in client coordinates.
-- **Foci**: `setFoci(text, [{ rows: [first, last], emphasis }])` lifts runs
-  of `text`'s rows into focus while the sheet holds `text`. `emphasis` is
-  `"primary"` or `"related"`, at most one primary and three foci in all.
-  Each run rises as a strip, square to the screen, joined to the hollow it
-  left, in 3D and Flat. A run outside the grid, or too many, throws a
-  `RangeError`. `clearFoci()` lets them sink back. `stripBounds()` gives the
-  settled primary strip's box in client coordinates, and a press on a strip
-  puts the caret in its row.
+- **Spotlight**: `setSpotlight(text, { row, amount })` shades the page at
+  `amount` (0 to 1) of the full shade, leaving row `row` unshaded, while the
+  sheet holds `text`. A fractional row places the band between rows, and a
+  null row shades the whole page. It draws at once, in 3D and Flat. An amount
+  outside 0 to 1, or a row outside the grid, throws a `RangeError`.
+  `clearSpotlight()` removes it.
+- **Painting rows**: `paintRows(canvas, first, last, cellPx)` paints those
+  rows onto `canvas` as the page paints them (lens, highlights, plane, caret,
+  and selection), every column wide, at `cellPx` CSS px per cell height and
+  the device's pixel ratio. Rows outside the grid throw a `RangeError`.
+  Repaint on `a4-paint`. These two replace `setFoci`, `clearFoci`,
+  `stripBounds`, and the `a4-strip` event, which are gone: a page draws its
+  own lens over its sheets.
 - **Highlights**: `setHighlights(text, [{ start, end }])` washes those spans
   in brass under the glyphs, in any lens, while the sheet holds `text`;
   `clearHighlights()` removes them.
@@ -367,8 +386,8 @@ the sheet under another tag too; each extra name gets its own subclass.
   `a4-viewchange` (`{ tilt, turn }` after a drag on the desk),
   `a4-posechange` (the pose after `fold()`), `a4-mark`
   (`{ target, row, bounds }` when the pointer reaches a row's mark, the page
-  mark, or leaves them, in either rendering), and `a4-strip` (the primary
-  strip's box once it settles or moves, or null when it goes).
+  mark, or leaves them, in either rendering), and `a4-paint` (at most once a
+  frame, when what `paintRows` paints has changed).
 - **Styling hooks**: `--a4-font`, `--a4-desk`, `--a4-3d-height`,
   `--a4-radius`, and `--a4-shadow`. `--a4-desk` is a `#rrggbb` color behind
   the 3D sheet, or `transparent` to show the page under it, as the workbench
@@ -1663,8 +1682,8 @@ The living specs are in `openspec/specs/`:
 
 - **The page:** `page-grid`, `sheet-editor`, `density-analysis`,
   `visual-lenses`, and `page-comparison`.
-- **The workspace:** `workspace-layout`, `margin-marks`, `margin-reel`, and
-  `desk-style`.
+- **The workspace:** `workspace-layout`, `margin-marks`, `margin-reel`,
+  `line-focus`, and `desk-style`.
 - **Guidance and export:** `narrative-guidance` and `page-export`.
 - **Pages and storage:** `page-library`, `page-storage`, `autosave`,
   `folder-pages`, and `served-library`.
@@ -1718,6 +1737,7 @@ tasks, are archived under `openspec/changes/archive/`:
 - `2026-11-30-add-letters-demo`
 - `2026-11-30-add-letter-view`
 - `2026-11-30-add-margin-marks`
+- `2026-12-01-add-line-focus`
 
 ```bash
 openspec list --specs

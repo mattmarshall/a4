@@ -38,3 +38,35 @@ test("under reduced motion it jumps to its target", () => {
   assert.equal(spring.moving, false);
   assert.equal(spring.tick(1 / 60), false);
 });
+
+test("a critically damped spring settles a row within 250 ms and never passes its target", () => {
+  for (const to of [1, 8]) {
+    const spring = new SpringValue(0, { reducedMotion: false, response: 0.15, rest: { distance: 0.01, speed: 0.5 } });
+    spring.set(to);
+    const { rested, values } = run(spring);
+    assert.ok(rested <= 250, `${to} rows rested at ${rested} ms`);
+    assert.ok(
+      values.every((v) => v <= to),
+      "it never passes its target",
+    );
+  }
+});
+
+test("a critically damped fade in settles within 250 ms, and out within 200 ms", () => {
+  const rest = { distance: 0.01, speed: 0.5 };
+  const fade = new SpringValue(0, { reducedMotion: false, response: 0.22, rest });
+  fade.set(1);
+  assert.ok(run(fade).rested <= 250);
+  fade.setResponse(0.16);
+  fade.set(0);
+  assert.ok(run(fade).rested <= 200);
+});
+
+test("jump puts it at rest at once", () => {
+  const spring = new SpringValue(0, { reducedMotion: false, response: 0.16 });
+  spring.set(5);
+  spring.tick(1 / 120);
+  spring.jump(2);
+  assert.equal(spring.value, 2);
+  assert.equal(spring.moving, false);
+});

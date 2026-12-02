@@ -1,12 +1,11 @@
 "use client";
 
 /**
- * The margin's cards (margin-marks spec): a row's card, with the stack's
- * reading first, the other readings, its findings, and its actions; and the
- * page card. The page card sits left of its mark; a row's card is the
- * caption of its line's lifted strip (line-focus spec), beneath the strip or
- * above it. Each is framed in the desk style, and stays open while the
- * pointer is over it.
+ * The margin's readouts (margin-marks spec): a row's readout, for the line
+ * focus's lens rail (line-focus spec), with the row and the stack's reading,
+ * then its findings or the other readings, and its actions; and the page
+ * card, which sits left of the page mark, framed in the desk style, and stays
+ * open while the pointer is over it.
  */
 
 import type { CSSProperties, ReactNode } from "react";
@@ -29,40 +28,23 @@ import styles from "./MarginCards.module.css";
 
 const WIDTH = 300;
 const GAP = 12;
-/** The room a card needs above or below a strip, in CSS px. */
-const ROOM = 200;
 
-/** Where a card sits against its box: left of a mark, or under or over a strip. */
-export type CardPlace = "beside" | "below" | "above";
-
-/** The card's position for `place`, kept inside the window. */
-function placement(bounds: A4Bounds, place: CardPlace): CSSProperties {
-  if (place === "beside") {
-    const left = Math.max(8, bounds.left - WIDTH - GAP);
-    const top = Math.max(8, Math.min(bounds.top + bounds.height / 2 - 40, window.innerHeight - 260));
-    return { left, top };
-  }
-  // Aligned to the strip's left edge, on the side asked for unless there's no room for a card there.
-  const left = Math.max(8, Math.min(bounds.left, window.innerWidth - WIDTH - 8));
-  const roomAbove = bounds.top - GAP;
-  const roomBelow = window.innerHeight - (bounds.top + bounds.height + GAP);
-  const below =
-    place === "below" ? roomBelow >= ROOM || roomBelow >= roomAbove : roomAbove < ROOM && roomBelow > roomAbove;
-  if (below) return { left, top: bounds.top + bounds.height + GAP };
-  return { left, bottom: window.innerHeight - bounds.top + GAP };
+/** A card's position left of its mark, kept inside the window. */
+function placement(bounds: A4Bounds): CSSProperties {
+  const left = Math.max(8, bounds.left - WIDTH - GAP);
+  const top = Math.max(8, Math.min(bounds.top + bounds.height / 2 - 40, window.innerHeight - 260));
+  return { left, top };
 }
 
 function Frame({
   label,
   bounds,
-  place = "beside",
   onEnter,
   onLeave,
   children,
 }: {
   label: string;
   bounds: A4Bounds;
-  place?: CardPlace | undefined;
   onEnter: () => void;
   onLeave: () => void;
   children: ReactNode;
@@ -70,7 +52,7 @@ function Frame({
   return (
     <section
       className={`${styles.card} ${deco.frame}`}
-      style={placement(bounds, place)}
+      style={placement(bounds)}
       aria-label={label}
       data-print="hide"
       onPointerEnter={onEnter}
@@ -85,18 +67,19 @@ function Frame({
   );
 }
 
-export function RowCard({
+/**
+ * A row's readout, for the lens's rail: the row and columns used and the
+ * stack's reading on the first line; its findings, or the other readings, on
+ * the second; and its actions. Text that doesn't fit ends in an ellipsis.
+ */
+export function RowReadout({
   row,
   stack,
   cols,
   reference,
   restateAt,
-  bounds,
-  place,
   marked,
   onPage,
-  onEnter,
-  onLeave,
   onGoTo,
   onMark,
   onTogglePage,
@@ -107,14 +90,9 @@ export function RowCard({
   reference: ReferenceKind;
   /** The restating threshold, once the semantic model has scored this text. */
   restateAt: number | null;
-  bounds: A4Bounds;
-  /** Under or over the line's strip. */
-  place: CardPlace;
   /** The term marked on this sheet, if any. */
   marked: string | null;
   onPage: boolean;
-  onEnter: () => void;
-  onLeave: () => void;
   onGoTo: (row: number) => void;
   onMark: (term: string) => void;
   onTogglePage: () => void;
@@ -124,44 +102,42 @@ export function RowCard({
   const term = row.repeated[0]?.term ?? null;
   const heading = rowHeading(row, cols);
   return (
-    <Frame label={heading} bounds={bounds} place={place} onEnter={onEnter} onLeave={onLeave}>
-      <p className={styles.heading}>{heading}</p>
-      <p className={styles.first}>{first}</p>
-      {rest.map((line) => (
-        <p key={line} className={styles.rest}>
-          {line}
+    <div className={styles.readout}>
+      <div className={styles.readings}>
+        <p className={styles.line}>
+          <span className={styles.heading}>{heading}</span>
+          <span className={styles.sep} aria-hidden="true">
+            {" · "}
+          </span>
+          {first}
         </p>
-      ))}
-      {row.findings.length ? (
-        <>
-          <div className={styles.rule} />
-          <ul className={styles.findings}>
-            {row.findings.map((f) => (
-              <li key={f.kind}>
-                <span className={deco.lozenge} data-level={f.level} aria-hidden="true" />
-                {findingSentence(f, cols)}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      <div className={styles.actions}>
+        <p className={`${styles.line} ${styles.rest}`}>
+          {row.findings.length
+            ? row.findings.map((f) => (
+                <span key={f.kind} className={styles.finding}>
+                  <span className={deco.lozenge} data-level={f.level} aria-hidden="true" />
+                  {findingSentence(f, cols)}
+                </span>
+              ))
+            : rest.join(" · ")}
+        </p>
+      </div>
+      <div className={styles.readoutActions}>
         {target && "row" in target ? (
-          <button type="button" className="btn btn-outline" onClick={() => onGoTo(target.row)}>
+          <button type="button" className={styles.action} onClick={() => onGoTo(target.row)}>
             {goToRow(target.row)}
-            <span className={deco.chevron} aria-hidden="true" />
           </button>
         ) : null}
         {term ? (
-          <button type="button" className="btn btn-outline" aria-pressed={marked === term} onClick={() => onMark(term)}>
+          <button type="button" className={styles.action} aria-pressed={marked === term} onClick={() => onMark(term)}>
             {markTerm(term, marked === term)}
           </button>
         ) : null}
-        <button type="button" className="btn btn-outline" aria-pressed={onPage} onClick={onTogglePage}>
+        <button type="button" className={styles.action} aria-pressed={onPage} onClick={onTogglePage}>
           {onPage ? MARGIN_WORDS.hideFromPage : MARGIN_WORDS.showOnPage}
         </button>
       </div>
-    </Frame>
+    </div>
   );
 }
 

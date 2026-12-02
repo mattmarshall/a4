@@ -32,12 +32,6 @@ const GRAIN_SVG = [
 
 const PAPER_GRAIN = `url("data:image/svg+xml,${encodeURIComponent(GRAIN_SVG)}")`;
 
-/** The palette's brass at `alpha`, for the flat strip's rule. */
-function brass(alpha: number): string {
-  const n = Number.parseInt(PALETTE.deco.brass.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 export const SHEET_STYLE = /* css */ `
 :host {
   display: block;
@@ -65,7 +59,8 @@ export const SHEET_STYLE = /* css */ `
 }
 .stage[data-render="3d"] .page,
 .stage[data-render="3d"] .paper,
-.stage[data-render="3d"] .grain { display: none; }
+.stage[data-render="3d"] .grain,
+.stage[data-render="3d"] .shade { display: none; }
 .paper {
   position: absolute;
   left: 0;
@@ -82,6 +77,14 @@ export const SHEET_STYLE = /* css */ `
   background-size: 180px 180px;
 }
 .page { position: absolute; left: 0; top: 0; display: block; }
+.shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: ${PALETTE.focus.shade};
+}
 .input {
   position: absolute;
   margin: 0;
@@ -111,15 +114,6 @@ export const SHEET_STYLE = /* css */ `
 }
 .input::selection { background: ${PALETTE.selection}; color: transparent; }
 .input::placeholder { color: ${PALETTE.faint}; }
-.focus { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.stage[data-render="3d"] .focus { display: none; }
-.focus-faces { position: absolute; left: 0; top: 0; }
-.focus-strip {
-  position: absolute;
-  pointer-events: auto;
-  cursor: text;
-  box-shadow: 0 0 0 0.75px ${brass(0.85)};
-}
 .print { display: none; }
 @media print {
   /* One true-size page per sheet, on the named page of its paper (globals.css declares them). */
@@ -138,7 +132,7 @@ export const SHEET_STYLE = /* css */ `
   .stage { height: 297mm !important; }
   :host([size="a5"]) .stage { height: 210mm !important; }
   :host([size="a6"]) .stage { height: 148mm !important; }
-  .gpu, .flat, .focus { display: none !important; }
+  .gpu, .flat { display: none !important; }
   .print {
     display: block;
     position: absolute;

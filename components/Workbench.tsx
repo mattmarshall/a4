@@ -20,7 +20,6 @@ import {
   SEMANTIC_REPETITION,
 } from "@/lib/models";
 import { SAMPLE_PAIRS, TEMPLATES } from "@/lib/content";
-import type { RowReading } from "@/lib/analysis";
 import { isLetterPath, type Letter, LetterState, type SealVerdict } from "@/lib/desk";
 import {
   SETTINGS,
@@ -57,7 +56,8 @@ import { useModels } from "./useModels";
 import { useSetting } from "./useSetting";
 import { NO_WEBGPU } from "./view-copy";
 import { saveFile } from "./workbench/download";
-import { PageCard, RowCard } from "./workbench/MarginCards";
+import { FocusLens } from "./workbench/FocusLens";
+import { PageCard, RowReadout } from "./workbench/MarginCards";
 import { MarginReel } from "./workbench/MarginReel";
 import { HelpMenu, PageMenu, ViewMenu } from "./workbench/menus";
 import { SheetStage } from "./workbench/SheetStage";
@@ -448,7 +448,7 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
   });
   const { closeCard, openCard, ringRow } = margin;
 
-  // The line focus: the line lifted off the page, by hovering its mark or by the keys (line-focus spec).
+  // The line focus: one line in the lens, by slowing on its mark or by the keys (line-focus spec).
   const semanticA = margin.readouts.a.semantic;
   const semanticB = margin.readouts.b.semantic;
   const restateAt = useMemo(
@@ -459,8 +459,6 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     texts: { a: slots.a.text, b: slots.b.text },
     specs: { a: specA, b: specB },
     readouts: margin.readouts,
-    compare,
-    restateAt,
     hover: margin.marksMode !== "hidden",
     active: target,
     handles,
@@ -475,6 +473,28 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
     // The ring Go to row left goes with the focus.
     if (focusSlot === null) ringRow("a", null);
   }, [focusSlot, focusRow, ringRow]);
+
+  // The focused row's readout, for the lens's rail.
+  const focusReading = lineFocus.focus ? margin.readouts[lineFocus.focus.slot].rows[lineFocus.focus.row] : undefined;
+  const focusReadout =
+    lineFocus.focus && focusReading ? (
+      <RowReadout
+        row={focusReading}
+        stack={margin.effectiveStack}
+        cols={stage.specs[lineFocus.focus.slot].cols}
+        reference={margin.referenceKind(lineFocus.focus.slot)}
+        restateAt={restateAt[lineFocus.focus.slot]}
+        marked={margin.marked?.slot === lineFocus.focus.slot ? margin.marked.term : null}
+        onPage={letterView ? showChanges : margin.onPage}
+        onGoTo={(row) => {
+          const from = lineFocus.focus;
+          if (from) ringRow(from.slot, from.row);
+          lineFocus.goTo(row);
+        }}
+        onMark={(term) => lineFocus.focus && margin.toggleMark(lineFocus.focus.slot, term)}
+        onTogglePage={() => (letterView ? setShowChanges((on) => !on) : margin.setOnPage(!margin.onPage))}
+      />
+    ) : null;
 
   /** The pointer reached a mark on sheet `slot`, or left its marks. */
   function onMark(slot: Slot, detail: A4MarkDetail) {
@@ -707,8 +727,6 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           margins={margin.sheets}
           marksMode={margin.marksMode}
           onMark={onMark}
-          foci={lineFocus.foci}
-          onStrip={lineFocus.onStrip}
           deskLead={
             letterView
               ? null
@@ -770,6 +788,20 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
               ) : null}
             </figure>
           ) : null}
+          <FocusLens
+            focus={lineFocus.focus}
+            shown={compare ? ["a", "b"] : ["a"]}
+            texts={{ a: slots.a.text, b: slots.b.text }}
+            rows={lineFocus.rows}
+            specs={stage.specs}
+            marks={{ a: margin.sheets.a.marks, b: margin.sheets.b.marks }}
+            handles={handles}
+            rail={focusReadout}
+            onScroll={lineFocus.scrollTo}
+            onPress={lineFocus.press}
+            onEnter={lineFocus.lensEnter}
+            onLeave={lineFocus.lensLeave}
+          />
           {focus && !letterView ? (
             <div className="focus-bar" data-print="hide">
               {pens.map((pen) => (
@@ -782,28 +814,6 @@ export function Workbench({ demo = null }: { demo?: DemoSession | null }) {
           ) : null}
         </SheetStage>
 
-        {lineFocus.caption && margin.readouts[lineFocus.caption.slot].rows[lineFocus.caption.row] ? (
-          <RowCard
-            row={margin.readouts[lineFocus.caption.slot].rows[lineFocus.caption.row] as RowReading}
-            stack={margin.effectiveStack}
-            cols={stage.specs[lineFocus.caption.slot].cols}
-            reference={margin.referenceKind(lineFocus.caption.slot)}
-            restateAt={restateAt[lineFocus.caption.slot]}
-            bounds={lineFocus.caption.bounds}
-            place={lineFocus.caption.place}
-            marked={margin.marked?.slot === lineFocus.caption.slot ? margin.marked.term : null}
-            onPage={letterView ? showChanges : margin.onPage}
-            onEnter={lineFocus.captionEnter}
-            onLeave={lineFocus.captionLeave}
-            onGoTo={(row) => {
-              const from = lineFocus.caption;
-              if (from) ringRow(from.slot, from.row);
-              lineFocus.goTo(row);
-            }}
-            onMark={(term) => lineFocus.caption && margin.toggleMark(lineFocus.caption.slot, term)}
-            onTogglePage={() => (letterView ? setShowChanges((on) => !on) : margin.setOnPage(!margin.onPage))}
-          />
-        ) : null}
         {margin.card?.kind === "page" ? (
           <PageCard
             readout={margin.readouts[margin.card.slot]}

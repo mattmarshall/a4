@@ -12,35 +12,31 @@
  * Properties/methods: value, selectionStart, selectionEnd, view, pose,
  *   render (active rendering), setSelectionRange(), focus(), fold(),
  *   setPlane(), removePlane(), planeNames, setMarks(), clearMarks(),
- *   setHighlights(), clearHighlights(), markBounds(), setFoci(), clearFoci(),
- *   stripBounds().
+ *   setHighlights(), clearHighlights(), markBounds(), setSpotlight(),
+ *   clearSpotlight(), paintRows().
  * Events: input (composed, from the inner textarea), plus the contract's
- *   a4-focus, a4-render, a4-viewchange, a4-posechange, a4-mark, and a4-strip.
+ *   a4-focus, a4-render, a4-viewchange, a4-posechange, a4-mark, and a4-paint.
  *
  * The element composes four controllers, each told only what it needs:
  * - EditorSurface: the textarea (text, selection, focus, IME, undo);
  * - FlatView: the painted page for flat rendering;
  * - PaperView: the WebGPU paper, its lifecycle, and orbit and pick input;
- * - FlatFocusLayer: the line focus's strips in flat rendering (PaperView
- *   draws them in 3D);
  * - PrintLayer: the text the print stylesheet shows.
  * Its display state is a pure reducer over attributes, orbit, and poses
  * (state.ts).
  */
 
 import { fitScale, layoutRows, PIXEL_RATIO_CAP, pixelRatio, type PageSpec } from "../../page/index.ts";
-import { slotRegion } from "../focus/layout.ts";
-import { fociForText, type LiftFocus, Lifts } from "../focus/lift.ts";
 import {
   pageModel,
+  withHotRow,
   withMarks,
   withPlane,
-  withSlots,
   type PageModel,
   type PagePlane,
   type PaintMarks,
-  type PaintSlot,
 } from "../paint/model.ts";
+import { paintRows as paintPageRows } from "../paint/rows.ts";
 import { markAt, markGeometry } from "../paint/rules.ts";
 import { FOLD_DURATION, foldPoseAt } from "../paper/animation.ts";
 import { FLAT, type Pose } from "../paper/deform.ts";
@@ -50,26 +46,25 @@ import {
   A4_SHEET_TAG,
   a4Event,
   ATTRIBUTES,
-  checkFoci,
+  checkPaintRows,
+  checkSpotlight,
   OBSERVED_ATTRIBUTES,
   type A4AttributeName,
   type A4Bounds,
-  type A4Focus,
   type A4Highlight,
   type A4MarkDetail,
   type A4Marks,
   type A4Render,
   type A4SheetEventMap,
+  type A4Spotlight,
   type A4ViewChange,
 } from "./contract.ts";
 import { EditorSurface } from "./editor.ts";
 import { toPaintMarks } from "./marks.ts";
-import { FlatFocusLayer } from "./flat-focus.ts";
 import { FlatView } from "./flat-view.ts";
-import { type DeskColor, PaperView } from "./paper-view.ts";
+import { type DeskColor, PaperView, type Spotlight } from "./paper-view.ts";
 import { PrintLayer } from "./print-layer.ts";
 import { changes, INITIAL_STATE, isPoseAttribute, reduce, type SheetAction, type SheetState } from "./state.ts";
-import type { ViewStrip } from "./strips.ts";
 import { DEFAULT_FONT, SHEET_STYLE } from "./style.ts";
 
 export type { A4Render, A4RenderRequest, A4SheetEventMap } from "./contract.ts";
@@ -107,15 +102,6 @@ function cellCount(text: string, spec: PageSpec): number {
 
 const DESK_FALLBACK: readonly [number, number, number] = [0.91, 0.9, 0.87];
 
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Two boxes the same to within half a pixel (or both none). */
-function sameBox(a: A4Bounds | null, b: A4Bounds | null): boolean {
-  if (!a || !b) return a === b;
-  const near = (x: number, y: number) => Math.abs(x - y) < 0.5;
-  return near(a.left, b.left) && near(a.top, b.top) && near(a.width, b.width) && near(a.height, b.height);
-}
-
 /** `--a4-desk`: a #rrggbb color, or `transparent` to show the page behind the 3D canvas. */
 function deskColor(value: string): DeskColor {
   if (value.trim() === "transparent") return "transparent";
@@ -140,7 +126,6 @@ export class A4SheetElement extends HTMLElement {
   readonly #editor: EditorSurface;
   readonly #flat: FlatView;
   readonly #paper: PaperView;
-  readonly #flatFocus: FlatFocusLayer;
   readonly #print: PrintLayer;
 
   #state: SheetState = INITIAL_STATE;
@@ -160,15 +145,22 @@ export class A4SheetElement extends HTMLElement {
   #highlights: { readonly text: string; readonly ranges: readonly A4Highlight[] } | null = null;
   /** The mark under the pointer, as "row:<n>", "page", or "" for none. */
   #markTarget = "";
-  /** The foci and the text they describe (setFoci), how far each has risen, and the last given to the lifts. */
-  #foci: { readonly text: string; readonly foci: readonly LiftFocus[] } | null = null;
-  readonly #lifts = new Lifts(reducedMotion);
-  #lifted: readonly LiftFocus[] = [];
-  #liftFrame = 0;
-  /** The focus slots on the page, kept while they don't change so the page isn't repainted. */
-  #slots: { readonly key: string; readonly slots: readonly PaintSlot[] } = { key: "", slots: [] };
-  /** The primary strip's box, as last reported by a4-strip. */
-  #stripBox: A4Bounds | null = null;
+  /** The line focus's spotlight and the text it describes (setSpotlight). */
+  #spotlight: { readonly text: string; readonly spot: A4Spotlight } | null = null;
+  /** What paintRows paints from, as last painted, so a4-paint fires once each time it changes. */
+  #rowsKey: {
+    readonly base: PageModel;
+    readonly start: number;
+    readonly end: number;
+    readonly focused: boolean;
+    readonly font: number;
+    readonly grid: boolean;
+  } | null = null;
+  /** Bumped when the page font arrives, so rows painted with a fallback are repainted. */
+  #fontVersion = 0;
+  /** The page as paintRows sees it (no marks, no hot row), and the model it was made from. */
+  #rowsModel: PageModel | null = null;
+  #rowsBase: PageModel | null = null;
 
   constructor() {
     super();
@@ -196,15 +188,9 @@ export class A4SheetElement extends HTMLElement {
         this.dispatchEvent(a4Event(A4_EVENTS.viewChange, view));
       },
     });
-    this.#flatFocus = new FlatFocusLayer((offset) => {
-      this.#editor.focus();
-      this.#editor.select(offset, offset, "none");
-    });
     this.#print = new PrintLayer();
 
-    for (const node of [this.#paper.canvas, this.#flat.element, this.#flatFocus.element, this.#print.element]) {
-      this.#stage.appendChild(node);
-    }
+    for (const node of [this.#paper.canvas, this.#flat.element, this.#print.element]) this.#stage.appendChild(node);
     this.#stage.addEventListener("pointermove", (e) => this.#hoverMarks(e));
     this.#stage.addEventListener("pointerleave", () => this.#emitMark("", null));
     this.#root.appendChild(style);
@@ -238,8 +224,6 @@ export class A4SheetElement extends HTMLElement {
     if (this.#frame) cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#stopAnimation();
-    if (this.#liftFrame) cancelAnimationFrame(this.#liftFrame);
-    this.#liftFrame = 0;
     this.#paper.stop();
   }
 
@@ -427,26 +411,46 @@ export class A4SheetElement extends HTMLElement {
   }
 
   /**
-   * Lift runs of `text`'s rows into focus (line-focus spec), while the sheet
-   * holds that text: at most one primary and MAX_FOCI in all. Throws a
-   * RangeError for a run outside the text's grid, or too many.
+   * Shade the page around row `spot.row` of `text`'s grid (line-focus spec),
+   * at `spot.amount` of the full shade, while the sheet holds that text. A
+   * fractional row places the band between rows; null shades the whole page.
+   * Throws a RangeError for an amount outside 0 to 1 or a row outside the
+   * grid. Draws at once, so a lens moving it each frame stays in step.
    */
-  setFoci(text: string, foci: readonly A4Focus[]) {
+  setSpotlight(text: string, spot: A4Spotlight) {
     const { spec } = this.#state;
-    checkFoci(foci, Math.max(spec.rows, layoutRows(text, spec.cols).length));
-    this.#foci = { text, foci: foci.map((f) => ({ rows: [f.rows[0], f.rows[1]], emphasis: f.emphasis })) };
-    this.#schedule();
+    checkSpotlight(spot, Math.max(spec.rows, layoutRows(text, spec.cols).length));
+    const was = this.#spotlight;
+    if (was && was.text === text && was.spot.row === spot.row && was.spot.amount === spot.amount) return;
+    this.#spotlight = { text, spot: { row: spot.row, amount: spot.amount } };
+    this.#paint();
   }
 
-  clearFoci() {
-    if (!this.#foci) return;
-    this.#foci = null;
-    this.#schedule();
+  clearSpotlight() {
+    if (!this.#spotlight) return;
+    this.#spotlight = null;
+    this.#paint();
   }
 
-  /** The primary strip's box in client coordinates once it has settled, or null. */
-  stripBounds(): A4Bounds | null {
-    return this.#stripBox;
+  /**
+   * Paint rows `first` to `last` of the sheet's text onto `canvas`, as the page
+   * paints them (its lens, highlights, plane, caret, and selection), every
+   * column wide, at `cellPx` CSS px per cell height and the device's pixel
+   * ratio. Throws a RangeError for rows outside the grid. Repaint on a4-paint.
+   */
+  paintRows(canvas: HTMLCanvasElement, first: number, last: number, cellPx: number) {
+    const model = this.#rowsModel ?? this.#getModel();
+    const { spec } = model;
+    checkPaintRows(first, last, cellPx, Math.max(spec.rows, model.rows.length));
+    const dpr = pixelRatio(window.devicePixelRatio, PIXEL_RATIO_CAP.flat);
+    paintPageRows(canvas, this.#rowsModel ?? model, first, last, {
+      fontFamily: this.#fontFamily,
+      pxPerMm: (cellPx * dpr) / spec.cellH,
+      selection: this.#editor.selection,
+      overflow: false,
+      grid: this.#state.grid,
+      chrome: "texture",
+    });
   }
 
   setSelectionRange(start: number, end: number, direction?: "forward" | "backward" | "none") {
@@ -533,7 +537,7 @@ export class A4SheetElement extends HTMLElement {
         // Glyphs painted before the font arrived used a fallback: paint them again.
         this.#flat.invalidate();
         this.#paper.invalidate();
-        this.#flatFocus.invalidate();
+        this.#fontVersion++;
         this.#schedule();
       });
   }
@@ -558,7 +562,14 @@ export class A4SheetElement extends HTMLElement {
     const planed = base.plane?.values === plane?.values ? base : withPlane(base, plane);
     const marks = this.#marks?.text === text ? this.#marks.marks : undefined;
     const highlights = this.#highlights?.text === text ? this.#highlights.ranges : NO_HIGHLIGHTS;
-    this.#model = withMarks(planed, marks, this.#state.marks, highlights);
+    // The rows paintRows paints: the same object while their text, lens, plane, and highlights don't change.
+    const kept = this.#rowsModel;
+    if (!kept || this.#rowsBase !== planed || kept.highlights !== highlights) {
+      this.#rowsBase = planed;
+      this.#rowsModel = withMarks(planed, undefined, planed.marksMode, highlights);
+    }
+    const hot = this.#markTarget.startsWith("row:") ? Number(this.#markTarget.slice(4)) : -1;
+    this.#model = withHotRow(withMarks(planed, marks, this.#state.marks, highlights), hot);
     return this.#model;
   }
 
@@ -591,7 +602,10 @@ export class A4SheetElement extends HTMLElement {
 
   #emitMark(target: string, bounds: A4Bounds | null) {
     if (target === this.#markTarget) return;
+    const hotChanged = target.startsWith("row:") || this.#markTarget.startsWith("row:");
     this.#markTarget = target;
+    // The mark under the pointer thickens at once.
+    if (hotChanged) this.#schedule();
     let detail: A4MarkDetail = { target: null, row: null, bounds: null };
     if (target.startsWith("row:")) detail = { target: "row", row: Number(target.slice(4)), bounds };
     else if (target === "page") detail = { target: "page", row: null, bounds };
@@ -621,99 +635,66 @@ export class A4SheetElement extends HTMLElement {
 
   #paint() {
     if (!this.isConnected) return;
-    const base = this.#getModel();
-    this.#liftFoci(base.text);
-    const strips = this.#strips(base);
-    const model = withSlots(base, this.#slotsFor(strips));
-    this.#model = model;
+    const model = this.#getModel();
     const state = this.#state;
     const scale = this.#flatScale();
     this.#editor.layout(state.spec, scale, model.rows.length);
     this.#print.update(model);
-    const selection = this.#editor.selection;
-    let primary: A4Bounds | null;
+    const shade = this.#shade(model);
     if (this.#effectiveRender() === "flat") {
       const dpr = pixelRatio(window.devicePixelRatio, PIXEL_RATIO_CAP.flat);
       this.#flat.draw(model, { scale, pxPerMm: scale * dpr, fontFamily: this.#fontFamily, grid: state.grid });
-      primary = this.#flatFocus.draw({
-        model,
-        strips,
-        clientBox: (x, y, w, h) => this.#flat.clientBox(x, y, w, h),
-        selection,
-        fontFamily: this.#fontFamily,
-        grid: state.grid,
-        light: state.view.light,
-      });
+      this.#flat.setShade(shade);
     } else {
-      primary = this.#paper.draw({
+      this.#paper.draw({
         model,
         state,
-        selection,
+        selection: this.#editor.selection,
         fontFamily: this.#fontFamily,
         desk: this.#deskColor(),
-        strips,
+        shade,
       });
     }
-    this.#reportStrip(this.#lifts.settledPrimary ? primary : null);
+    this.#reportPaint();
   }
 
-  /** Hand the lifts the foci for `text` when they changed, and keep frames coming while any moves. */
-  #liftFoci(text: string) {
-    const wanted = fociForText(this.#foci, text);
-    if (wanted !== this.#lifted) {
-      this.#lifted = wanted;
-      this.#lifts.set(wanted);
+  /** The spotlight on the paper (mm), while it describes the sheet's text; null for none. */
+  #shade(model: PageModel): Spotlight | null {
+    const lit = this.#spotlight;
+    if (!lit || lit.text !== model.text || lit.spot.amount <= 0) return null;
+    const { spec } = model;
+    if (lit.spot.row === null) return { amount: lit.spot.amount, top: -10, bottom: -10 };
+    const top = spec.marginY + lit.spot.row * spec.cellH;
+    return { amount: lit.spot.amount, top, bottom: top + spec.cellH };
+  }
+
+  /** Dispatch a4-paint when what paintRows paints from changed since the last paint. */
+  #reportPaint() {
+    const base = this.#rowsModel;
+    if (!base) return;
+    const { start, end, focused } = this.#editor.selection;
+    const key = {
+      base,
+      start,
+      end,
+      focused,
+      font: this.#fontVersion,
+      grid: this.#state.grid,
+    };
+    const was = this.#rowsKey;
+    if (
+      was &&
+      was.base === key.base &&
+      was.start === start &&
+      was.end === end &&
+      was.focused === focused &&
+      was.font === key.font &&
+      was.grid === key.grid
+    ) {
+      return;
     }
-    if (this.#lifts.moving && !this.#liftFrame) {
-      let last = performance.now();
-      const step = (now: number) => {
-        // A rise or a sink changes only the strips and the slots: nothing else repaints.
-        const moving = this.#lifts.tick(Math.max(0, now - last) / 1000);
-        last = now;
-        this.#liftFrame = moving ? requestAnimationFrame(step) : 0;
-        this.#paint();
-      };
-      this.#liftFrame = requestAnimationFrame(step);
-    }
-  }
-
-  /** The strips to draw: each lifted run's slot (as wide as its rows' text, and the caret on them), and how far it has risen. */
-  #strips(model: PageModel): ViewStrip[] {
-    const { start } = this.#editor.selection;
-    return this.#lifts.runs.map((run) => {
-      const [first, last] = run.rows;
-      let used = 0;
-      let caretCol: number | null = null;
-      for (let r = first; r <= last; r++) {
-        const row = model.rows[r];
-        if (!row) continue;
-        used = Math.max(used, row.end - row.start);
-        if (start >= row.start && start <= row.end) caretCol = start - row.start;
-      }
-      return {
-        key: run.key,
-        region: slotRegion(model.spec, run.rows, used, caretCol),
-        emphasis: run.emphasis,
-        t: run.lift.value,
-        leaving: run.lift.target === 0,
-      };
-    });
-  }
-
-  /** The slots the strips leave on the page, the same array while they don't change. */
-  #slotsFor(strips: readonly ViewStrip[]): readonly PaintSlot[] {
-    const key = strips.map(({ region: r }) => `${r.x},${r.y},${r.w},${r.h}`).join(";");
-    if (key !== this.#slots.key) {
-      this.#slots = { key, slots: strips.map(({ region: r }) => ({ x: r.x, y: r.y, w: r.w, h: r.h })) };
-    }
-    return this.#slots.slots;
-  }
-
-  /** Dispatch a4-strip when the settled primary strip's box changed, or it went. */
-  #reportStrip(box: A4Bounds | null) {
-    if (sameBox(box, this.#stripBox)) return;
-    this.#stripBox = box;
-    this.dispatchEvent(a4Event(A4_EVENTS.strip, box));
+    this.#rowsKey = key;
+    this.dispatchEvent(a4Event(A4_EVENTS.paint, null));
   }
 }
 

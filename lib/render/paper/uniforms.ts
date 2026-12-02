@@ -21,8 +21,12 @@ export const UNIFORM_OFFSETS = {
   paper: 28,
   /** vec4f: the box on the desk where the sheet rests, x0, z0, x1, z1 in mm; x1 < x0 when it doesn't. */
   footprint: 32,
-  /** vec4f: the desk style's brass (rgb), for the line focus's side faces and rules. */
-  brass: 36,
+  /**
+   * vec4f: the line focus's spotlight (line-focus spec): how much the page is
+   * shaded (x, 0 to 1 of the full shade), and the unshaded band's top (y) and
+   * bottom (z) and its soft edge (w), in mm down the paper.
+   */
+  shade: 36,
 } as const;
 
 /** The block's size in floats. */
@@ -41,9 +45,12 @@ export interface UniformInput {
   readonly paper: { readonly w: number; readonly h: number };
   /** Where the sheet rests on the desk (`restingFootprint`), or null. */
   readonly footprint: readonly [number, number, number, number] | null;
-  /** The palette's brass, as rgb from 0 to 1. */
-  readonly brass: readonly [number, number, number];
+  /** The spotlight: the shade's amount, and the unshaded band in mm (top, bottom; equal for none), or null for no shade. */
+  readonly shade: { readonly amount: number; readonly top: number; readonly bottom: number } | null;
 }
+
+/** The spotlight band's soft edge, in mm. */
+export const SHADE_EDGE = 0.3;
 
 /** A footprint the shader reads as none: x1 < x0. */
 const NO_FOOTPRINT = [1, 1, 0, 0] as const;
@@ -56,7 +63,8 @@ export function packUniforms(input: UniformInput): Float32Array {
   data.set([input.shadow, input.contact, 0, 0], UNIFORM_OFFSETS.shadow);
   data.set([input.paper.w, input.paper.h, 0, 0], UNIFORM_OFFSETS.paper);
   data.set(input.footprint ?? NO_FOOTPRINT, UNIFORM_OFFSETS.footprint);
-  data.set([...input.brass, 1], UNIFORM_OFFSETS.brass);
+  const shade = input.shade;
+  data.set(shade ? [shade.amount, shade.top, shade.bottom, SHADE_EDGE] : [0, 0, 0, SHADE_EDGE], UNIFORM_OFFSETS.shade);
   return data;
 }
 
